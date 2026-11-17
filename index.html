@@ -2933,8 +2933,16 @@ window.initModulos = async function initModulos(){
     contrato_atualizado_em: c.contrato_atualizado_em || '',
     aso_valido_ate: c.aso_valido_ate || '',
     da_aula: !!c.da_aula, cref: c.cref || '', cref_valido_ate: c.cref_valido_ate || '',
-    observacoes: c.observacoes || ''
+    observacoes: c.observacoes || '',
+    ativo: c.ativo !== false, demissao: c.demissao || ''
   }; });
+
+  // Quem não participa da escala de feriados (tabela escala_config, lida também pela aba Escala)
+  var feriadoBloq = [];
+  try {
+    var rEscCfg = await sb.from('escala_config').select('personal_feriado_bloqueado').eq('id', 1).maybeSingle();
+    feriadoBloq = (rEscCfg.data && rEscCfg.data.personal_feriado_bloqueado) || [];
+  } catch(e){}
 
   var r2 = await sb.from('registros_equipe').select('*').order('em', { ascending:false });
   L.registrosEquipe = (r2.data || []).map(function(r){ return { id:r.id, colaborador:r.colaborador, texto:r.texto, data:r.data, em:r.em }; });
@@ -2962,6 +2970,19 @@ window.initModulos = async function initModulos(){
 
   /* ---------------------------- EQUIPE ---------------------------- */
   var colabSel = null;
+
+  function ativos(){ return L.colaboradores.filter(function(c){ return c.ativo !== false; }); }
+  function fazFeriado(nome){ return feriadoBloq.indexOf(nome) === -1; }
+  async function salvarBloqueados(lista){
+    var agora = new Date().toISOString();
+    var r = await sb.from('escala_config').update({ personal_feriado_bloqueado: lista, atualizado_em: agora }).eq('id', 1).select();
+    if (!r.error && (!r.data || !r.data.length)) r = await sb.from('escala_config').insert({ id: 1, ciclo_sabado: [], personal_feriado_bloqueado: lista });
+    return r;
+  }
+  function erroMigracao(res){
+    var m = (res.error && (res.error.message || res.error.code)) || 'motivo desconhecido';
+    return /ativo|demissao/i.test(m) ? m + ' — falta rodar a migração 011 (colaboradores inativos) no Supabase.' : m;
+  }
 
   function registrosDe(nome){
     return L.registrosEquipe.filter(function(r){ return r.colaborador === nome; })
@@ -3073,7 +3094,7 @@ window.initModulos = async function initModulos(){
     var h = '';
     h += '<div class="mod-bar"><span id="msg-equipe" class="mod-msg"></span></div>';
 
-    var proximos = L.colaboradores
+    var proximos = ativos()
       .map(function(c){ return { nome:c.nome, dias: diasAteAniversario(c.aniversario) }; })
       .filter(function(c){ return c.dias !== null && c.dias <= 7; })
       .sort(function(a,b){ return a.dias - b.dias; });
@@ -3092,7 +3113,7 @@ window.initModulos = async function initModulos(){
     h += '<div class="card"><h3>Registrar</h3>';
     h += '<div class="cardsub">Toque no nome e escreva o que aconteceu, do jeito que você contaria na reunião.</div>';
     h += '<div class="mod-nomes">';
-    L.colaboradores.forEach(function(c){
+    ativos().forEach(function(c){
       var q = L.registrosEquipe.filter(function(r){ return r.colaborador === c.nome; }).length;
       h += '<button class="mod-nome' + (colabSel === c.nome ? ' sel' : '') + '" data-nome="' + esc(c.nome) + '">' + esc(nomeLimpo(c.nome)) + '<span class="qt">' + q + '</span></button>';
     });
@@ -3109,7 +3130,7 @@ window.initModulos = async function initModulos(){
     h += '<div class="cardsub">Separados por categoria. "Editar" abre vínculo, contrato e (se dá aula) CREF. Vermelho = pendência. Donos entram só para lembrar o aniversário.</div>';
 
     var porCat = {};
-    L.colaboradores.forEach(function(c){ var k = catDe(c); (porCat[k] = porCat[k] || []).push(c); });
+    ativos().forEach(function(c){ var k = catDe(c); (porCat[k] = porCat[k] || []).push(c); });
     var cats = CATEGORIA_ORDEM.filter(function(k){ return porCat[k]; });
     Object.keys(porCat).forEach(function(k){ if (cats.indexOf(k) === -1) cats.push(k); });
 
@@ -3146,7 +3167,14 @@ window.initModulos = async function initModulos(){
         h += campoLinha('CREF válido até', '<input class="mod-campo" type="date" id="cb-crefdt-' + c.id + '" value="' + isoInput(c.cref_valido_ate) + '" style="max-width:170px">');
         h += campoLinha('Aniversário (DD/MM)', '<input class="mod-campo" id="cb-aniv-' + c.id + '" inputmode="numeric" pattern="[0-9/]*" maxlength="5" value="' + esc(mmddParaDDMM(c.aniversario)) + '" style="max-width:110px">');
         h += campoLinha('Observações', '<textarea class="mod-campo" id="cb-obs-' + c.id + '" style="min-height:60px">' + esc(c.observacoes) + '</textarea>');
+        h += '<label class="colab-chk"><input type="checkbox" id="cb-fer-' + c.id + '"' + (fazFeriado(c.nome) ? ' checked' : '') + '> Participa da escala de feriados</label>';
         h += '<div class="mod-linha"><button class="btn-dash" data-salvar-colab="' + c.id + '">Salvar</button> <span class="mod-msg" id="cb-msg-' + c.id + '"></span></div>';
+        h += '<div class="mod-linha" style="margin-top:6px"><button class="mod-mini" data-demitir-colab="' + c.id + '">demitir</button></div>';
+        h += '<div id="dem-' + c.id + '" style="display:none">';
+        h += campoLinha('Data da demissão', '<input class="mod-campo" type="date" id="dem-data-' + c.id + '" value="' + hojeISO() + '" style="max-width:170px">');
+        h += '<div class="cardsub" style="margin:2px 0 6px">A pessoa vai para a lista de inativos e sai da Equipe e das listas da Escala. O histórico de registros é mantido.</div>';
+        h += '<div class="mod-linha"><button class="btn-dash" data-dem-ok="' + c.id + '">Confirmar demissão</button></div>';
+        h += '</div>';
         h += '</div></div>';
       });
     });
@@ -3156,10 +3184,21 @@ window.initModulos = async function initModulos(){
     h += '<input class="mod-campo" id="eq-novo-cargo" list="cargos-list" placeholder="Cargo" style="max-width:130px">';
     h += '<button class="btn-dash" id="eq-add">Adicionar</button></div></div>';
 
+    var inativos = L.colaboradores.filter(function(c){ return c.ativo === false; })
+      .sort(function(a,b){ return nomeLimpo(a.nome).localeCompare(nomeLimpo(b.nome)); });
+    h += '<div class="card"><h3>Colaboradores inativos <span class="mod-msg">· ' + inativos.length + '</span></h3>';
+    h += '<div class="cardsub">Quem foi demitido fica aqui, com o histórico de registros preservado. "Reativar" devolve a pessoa para a Equipe.</div>';
+    if (!inativos.length) h += '<div class="mod-vazio">Nenhum colaborador inativo.</div>';
+    inativos.forEach(function(c){
+      h += '<div class="colab-bloco"><div class="mod-item"><span class="txt"><b>' + esc(nomeLimpo(c.nome)) + '</b> <span class="mod-msg">· ' + esc(c.cargo || 'sem cargo') + ' · demitido em ' + esc(fmtBR(c.demissao)) + '</span></span></div>';
+      h += '<button class="mod-mini" data-reativar-colab="' + c.id + '">reativar</button></div>';
+    });
+    h += '</div>';
+
     L.colaboradores.forEach(function(c){
       var regs = registrosDe(c.nome);
       if (!regs.length) return;
-      h += '<div class="card"><h3>' + esc(nomeLimpo(c.nome)) + '</h3>';
+      h += '<div class="card"><h3>' + esc(nomeLimpo(c.nome)) + (c.ativo === false ? ' <span class="mod-msg">· inativo</span>' : '') + '</h3>';
       regs.forEach(function(r){
         h += '<div class="mod-reg"><div class="quando">' + fmtBR(r.data) + '</div>';
         h += '<div class="texto">' + esc(r.texto) + '</div>';
@@ -3236,7 +3275,8 @@ window.initModulos = async function initModulos(){
         cargo: nd.cargo || '', vinculo: nd.vinculo || '', admissao: nd.admissao || '',
         contrato_assinado: !!nd.contrato_assinado, contrato_atualizado_em: nd.contrato_atualizado_em || '',
         aso_valido_ate: nd.aso_valido_ate || '', da_aula: !!nd.da_aula,
-        cref: nd.cref || '', cref_valido_ate: nd.cref_valido_ate || '', observacoes: nd.observacoes || ''
+        cref: nd.cref || '', cref_valido_ate: nd.cref_valido_ate || '', observacoes: nd.observacoes || '',
+        ativo: nd.ativo !== false, demissao: nd.demissao || ''
       });
       L.colaboradores.sort(function(a,b){ return a.nome.localeCompare(b.nome); });
       paintEquipe();
@@ -3285,7 +3325,57 @@ window.initModulos = async function initModulos(){
           else colab[k] = patch[k] || '';
         });
       }
+      var avisoFer = '';
+      var ferEl = document.getElementById('cb-fer-' + salvarId);
+      if (colab && ferEl && ferEl.checked !== fazFeriado(colab.nome)){
+        var antesBloq = feriadoBloq.slice();
+        if (ferEl.checked) feriadoBloq = feriadoBloq.filter(function(x){ return x !== colab.nome; });
+        else feriadoBloq.push(colab.nome);
+        var rFer = await salvarBloqueados(feriadoBloq);
+        if (rFer.error){ feriadoBloq = antesBloq; avisoFer = ' Mas não consegui gravar a escala de feriados: ' + (rFer.error.message || rFer.error.code || 'erro'); }
+        else if (window.recarregarEscalaConfig) await window.recarregarEscalaConfig();
+      }
       paintEquipe();
+      avisar('msg-equipe', 'Salvo.' + avisoFer);
+      return;
+    }
+
+    var demAbre = t.getAttribute && t.getAttribute('data-demitir-colab');
+    if (demAbre){
+      var blocoDem = document.getElementById('dem-' + demAbre);
+      if (blocoDem) blocoDem.style.display = blocoDem.style.display === 'none' ? 'block' : 'none';
+      return;
+    }
+
+    var demOk = t.getAttribute && t.getAttribute('data-dem-ok');
+    if (demOk){
+      var quem = L.colaboradores.filter(function(c){ return c.id === demOk; })[0];
+      if (!quem) return;
+      var dataDem = (document.getElementById('dem-data-' + demOk) || {}).value || hojeISO();
+      t.disabled = true; avisar('msg-equipe', 'Salvando…');
+      var resDem = await sb.from('colaboradores').update({ ativo: false, demissao: dataDem }).eq('id', demOk);
+      t.disabled = false;
+      if (resDem.error){ avisar('msg-equipe', 'Não consegui registrar a demissão: ' + erroMigracao(resDem)); return; }
+      quem.ativo = false; quem.demissao = dataDem;
+      if (colabSel === quem.nome) colabSel = null;
+      if (window.recarregarEscalaConfig) await window.recarregarEscalaConfig();
+      paintEquipe();
+      avisar('msg-equipe', nomeLimpo(quem.nome) + ' foi para a lista de colaboradores inativos.');
+      return;
+    }
+
+    var reativaId = t.getAttribute && t.getAttribute('data-reativar-colab');
+    if (reativaId){
+      var volta = L.colaboradores.filter(function(c){ return c.id === reativaId; })[0];
+      if (!volta) return;
+      t.disabled = true; avisar('msg-equipe', 'Salvando…');
+      var resRea = await sb.from('colaboradores').update({ ativo: true, demissao: null }).eq('id', reativaId);
+      t.disabled = false;
+      if (resRea.error){ avisar('msg-equipe', 'Não consegui reativar: ' + erroMigracao(resRea)); return; }
+      volta.ativo = true; volta.demissao = '';
+      if (window.recarregarEscalaConfig) await window.recarregarEscalaConfig();
+      paintEquipe();
+      avisar('msg-equipe', nomeLimpo(volta.nome) + ' voltou para a Equipe.');
       return;
     }
 
@@ -3816,7 +3906,7 @@ window.initMenu = function initMenu(){
     h += '</div>';
 
     /* ---- Card 4: Aniversários próximos ---- */
-    var aniv = ((L.colaboradores) || [])
+    var aniv = ((L.colaboradores) || []).filter(function(c){ return c.ativo !== false; })
       .map(function(c){ return { nome: c.nome, dias: diasAniv(c.aniversario) }; })
       .filter(function(c){ return c.dias !== null && c.dias <= 10; })
       .sort(function(a,b){ return a.dias - b.dias; });
@@ -4872,6 +4962,7 @@ window.initEscala = async function initEscala(){
   config = rConfig.data || { ciclo_sabado: [], personal_feriado_bloqueado: [] };
 
   var colaboradores = ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.colaboradores) ? LANCAMENTOS.colaboradores : [])
+    .filter(function(c){ return c.ativo !== false; })
     .map(function(c){ return c.nome; })
     .filter(function(nome){ return ['Priscila','Ramon','Taila'].indexOf(nome) === -1; });
   var opcoesFeriado = colaboradores.filter(function(nome){ return config.personal_feriado_bloqueado.indexOf(nome) === -1; });
@@ -4900,11 +4991,16 @@ window.initEscala = async function initEscala(){
       .map(function(f){ return { data: f.data, nome: f.nome, tipo: f.tipo, horario:'', trabalha:'', fechado:false }; });
   }
 
+  function nomeSeAtivo(n){
+    var inativo = ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.colaboradores) ? LANCAMENTOS.colaboradores : []).some(function(c){ return c.nome === n && c.ativo === false; });
+    return inativo ? '' : (n || '');
+  }
+
   function sugestaoSabados(ym){
     var sabs = sabadosDoMes(ym);
     return sabs.map(function(iso, idx){
       var ciclo = config.ciclo_sabado.length ? config.ciclo_sabado[idx % config.ciclo_sabado.length] : {recepcao:'',personal:''};
-      return { data: iso, recepcao: ciclo.recepcao || '', salao: ciclo.personal || '' };
+      return { data: iso, recepcao: nomeSeAtivo(ciclo.recepcao), salao: nomeSeAtivo(ciclo.personal) };
     });
   }
 
@@ -4913,6 +5009,8 @@ window.initEscala = async function initEscala(){
     if (r.data) return { feriados: r.data.feriados || [], sabados: r.data.sabados || [], salvo:true };
     return { feriados: sugestaoFeriados(ym), sabados: sugestaoSabados(ym), salvo:false };
   }
+
+  function comAtual(lista, atual){ return (atual && atual !== 'Todos' && lista.indexOf(atual) === -1) ? lista.concat([atual]) : lista; }
 
   function nomesFeriado(f){
     var lista = [];
@@ -4964,21 +5062,21 @@ window.initEscala = async function initEscala(){
     h += tabelaImpressao();
 
     h += '<div class="card"><h3>Escala Feriados</h3>';
-    h += '<div class="cardsub">Nataly e Usiane nunca aparecem como opção — não trabalham em feriado, por regra.</div>';
+    h += '<div class="cardsub">Quem estiver marcado como fora da escala de feriados (aba Equipe &gt; editar colaborador) não aparece como opção.</div>';
     dadosMes.feriados.forEach(function(f, idx){
       h += '<div class="mod-item" style="flex-wrap:wrap;gap:8px">';
       h += '<span class="txt" style="flex:1 1 100%"><b>' + ddmmFromISO(f.data) + '</b> · ' + diaSemanaAbrev(f.data) + ' · ' + esc(f.nome) + (f.tipo==='facultativo' ? ' <span class="mod-msg">(ponto facultativo)</span>' : '') + '</span>';
       h += '<input class="mod-campo" type="text" data-fer-horario="' + idx + '" placeholder="Horário (ex: 05:00 às 12:00)" value="' + esc(f.horario) + '" style="flex:1;min-width:150px">';
       h += '<select class="mod-campo" data-fer-trabalha="' + idx + '" style="flex:1;min-width:130px">';
       h += '<option value="">Fechado / ninguém</option>';
-      opcoesFeriado.forEach(function(nomeOp){
+      comAtual(opcoesFeriado, f.trabalha).forEach(function(nomeOp){
         h += '<option value="' + esc(nomeOp) + '"' + (f.trabalha===nomeOp?' selected':'') + '>' + esc(nomeOp) + '</option>';
       });
       h += '<option value="Todos"' + (f.trabalha==='Todos'?' selected':'') + '>Todos</option>';
       h += '</select>';
       h += '<select class="mod-campo" data-fer-trabalha2="' + idx + '" style="flex:1;min-width:130px"' + (f.trabalha==='Todos' ? ' disabled' : '') + '>';
       h += '<option value="">2º funcionário (opcional)</option>';
-      opcoesFeriado.forEach(function(nomeOp){
+      comAtual(opcoesFeriado, f.trabalha2).forEach(function(nomeOp){
         h += '<option value="' + esc(nomeOp) + '"' + (f.trabalha2===nomeOp?' selected':'') + '>' + esc(nomeOp) + '</option>';
       });
       h += '</select>';
@@ -4999,14 +5097,14 @@ window.initEscala = async function initEscala(){
       h += '<div style="flex:1;min-width:130px"><label class="mod-msg">Recepção</label>';
       h += '<select class="mod-campo" data-sab-recepcao="' + idx + '">';
       h += '<option value="">—</option>';
-      colaboradores.forEach(function(nomeOp){
+      comAtual(colaboradores, s.recepcao).forEach(function(nomeOp){
         h += '<option value="' + esc(nomeOp) + '"' + (s.recepcao===nomeOp?' selected':'') + '>' + esc(nomeOp) + '</option>';
       });
       h += '</select></div>';
       h += '<div style="flex:1;min-width:130px"><label class="mod-msg">Salão</label>';
       h += '<select class="mod-campo" data-sab-salao="' + idx + '">';
       h += '<option value="">—</option>';
-      colaboradores.forEach(function(nomeOp){
+      comAtual(colaboradores, s.salao).forEach(function(nomeOp){
         h += '<option value="' + esc(nomeOp) + '"' + (s.salao===nomeOp?' selected':'') + '>' + esc(nomeOp) + '</option>';
       });
       h += '</select></div>';
@@ -5079,6 +5177,18 @@ window.initEscala = async function initEscala(){
   render();
 
   window.setMesEscala = async function(ym){ mesSel = ym; dadosMes = await carregarMes(mesSel); render(); };
+
+  // Chamada pela aba Equipe quando alguém é demitido, reativado ou muda a participação em feriados.
+  window.recarregarEscalaConfig = async function(){
+    var r = await sb.from('escala_config').select('*').eq('id',1).maybeSingle();
+    config = r.data || { ciclo_sabado: [], personal_feriado_bloqueado: [] };
+    colaboradores = ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.colaboradores) ? LANCAMENTOS.colaboradores : [])
+      .filter(function(c){ return c.ativo !== false; })
+      .map(function(c){ return c.nome; })
+      .filter(function(nome){ return ['Priscila','Ramon','Taila'].indexOf(nome) === -1; });
+    opcoesFeriado = colaboradores.filter(function(nome){ return config.personal_feriado_bloqueado.indexOf(nome) === -1; });
+    render();
+  };
 
   // ---- indicador para o card do Início: próximo feriado sem escala definida ----
   window.proximoFeriadoPendente = async function(){
