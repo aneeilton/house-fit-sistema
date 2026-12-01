@@ -5024,6 +5024,11 @@ window.initGerencial = async function initGerencial(){
   var mesSel = window.mesGlobal || mesAtual();
   var dados = null;
   var recepcaoResumo = null;
+  var apertandoSalvar = false;   // true entre apertar e soltar o botão Salvar mês: nesse instante não se redesenha a tela
+  box.addEventListener('mousedown', function(ev){ var t = ev.target; apertandoSalvar = !!(t && t.id === 'ger-salvar'); }, true);
+  box.addEventListener('touchstart', function(ev){ var t = ev.target; apertandoSalvar = !!(t && t.id === 'ger-salvar'); }, true);
+  var sujo = false;   // true = há valor digitado/ajustado que ainda NÃO foi salvo com "Salvar mês"
+  window.addEventListener('beforeunload', function(ev){ if (sujo){ ev.preventDefault(); ev.returnValue = ''; } });
 
   // Espelha da página de recepção (recepcao.html): visitantes do mês e
   // status de repasse devido aos nutricionistas. Somente leitura aqui.
@@ -5141,6 +5146,7 @@ window.initGerencial = async function initGerencial(){
     var h = '';
 
     h += '<div class="mod-bar"><span id="msg-gerencial" class="mod-msg"></span></div>';
+    h += '<div id="ger-sujo" class="mod-aviso alerta" style="' + (sujo ? '' : 'display:none;') + 'margin:0 0 10px"><b>Alterações ainda não salvas.</b> Clique em "Salvar mês" (no fim da página) para gravar — se atualizar a página antes, o que foi digitado se perde.</div>';
     h += '<div class="cardsub" style="margin:0 0 10px">Mês em uso: ' + mesLabel(mesSel) + ' — troque no seletor do topo da página.</div>';
 
     if (recepcaoResumo){
@@ -5267,10 +5273,14 @@ window.initGerencial = async function initGerencial(){
       var el = document.getElementById(idMap[c2]);
       if (el) el.addEventListener('change', function(){
         dados[c2] = el.classList.contains('mod-campo-numero') ? (parseInt(el.value, 10) || 0) : parseBRL(el.value);
+        sujo = true;
+        if (apertandoSalvar) return;   // vai salvar já em seguida, lendo o que está na tela
         render();
       });
     });
 
+    function marcarSujo(){ sujo = true; var av = document.getElementById('ger-sujo'); if (av) av.style.display = ''; }
+    box.querySelectorAll('.mod-campo').forEach(function(el){ el.addEventListener('input', marcarSujo); });
     box.querySelectorAll('.mod-campo[inputmode="decimal"]').forEach(function(el){
       el.addEventListener('input', function(){
         el.value = maskBRL(el.value, el.hasAttribute('data-neg'));
@@ -5279,12 +5289,14 @@ window.initGerencial = async function initGerencial(){
     var btnUsarSaldo = document.getElementById('ger-usar-saldo');
     if (btnUsarSaldo) btnUsarSaldo.addEventListener('click', function(){
       dados.saldo_mes_passado = saldoAnterior.valor;
+      sujo = true;
       render();
     });
     var btnSinalSaldo = document.getElementById('ger-sinal-saldo');
     if (btnSinalSaldo) btnSinalSaldo.addEventListener('click', function(){
       var atual = parseBRL((document.getElementById('ger-saldopass') || {}).value);
       dados.saldo_mes_passado = atual === 0 ? 0 : -atual;
+      sujo = true;
       render();
     });
     box.querySelectorAll('.mod-campo-numero').forEach(function(el){
@@ -5313,6 +5325,11 @@ window.initGerencial = async function initGerencial(){
         dados.saldo_online_infinity = n(soAgora.Infinity);
       }
       var linha = Object.assign({ mes: mesSel }, dados);
+      // Em mês passado, o saldo online é gravado pela aba Caixa > Conferir. Não reenviar aqui a cópia que esta tela
+      // carregou antes (pode estar velha e apagaria o saldo salvo depois lá).
+      if (mesSel !== mesAtual()){
+        delete linha.saldo_online_dinheiro; delete linha.saldo_online_c6; delete linha.saldo_online_infinity;
+      }
       var res = await sb.from('gerencial_mensal').upsert(linha);
       btnSalvar.disabled = false;
       if (res.error){
@@ -5320,9 +5337,17 @@ window.initGerencial = async function initGerencial(){
         msg.textContent = 'Não consegui salvar: ' + (res.error.message || res.error.code || 'motivo desconhecido');
         return;
       }
+      // confere no banco o que realmente ficou gravado (o Saldo mês passado é o valor mais conferido)
+      var rConf = await sb.from('gerencial_mensal').select('saldo_mes_passado').eq('mes', mesSel).maybeSingle();
+      var gravado = rConf && rConf.data ? n(rConf.data.saldo_mes_passado) : null;
+      if (gravado === null || Math.abs(gravado - n(dados.saldo_mes_passado)) > 0.005){
+        msg.textContent = 'Atenção: o banco devolveu Saldo mês passado ' + (gravado === null ? '(nada)' : brl(gravado)) + ', diferente de ' + brl(n(dados.saldo_mes_passado)) + '. Tente salvar de novo.';
+        return;
+      }
+      sujo = false;
       msg.textContent = 'Salvo.';
       var ok = await atualizarResumoGerencialTodos();
-      var textoFinal = ok ? 'Salvo — resumo atualizado.' : 'Mês salvo, mas o resumo não atualizou. Tenta de novo em instantes.';
+      var textoFinal = (ok ? 'Salvo — resumo atualizado.' : 'Mês salvo, mas o resumo não atualizou. Tenta de novo em instantes.') + ' Saldo mês passado gravado: ' + brl(gravado) + '.';
       render();   // atualiza os totais da tela com o que acabou de ser salvo
       ['msg-gerencial', 'msg-gerencial-rodape'].forEach(function(idMsg){ var e = document.getElementById(idMsg); if (e) e.textContent = textoFinal; });
     });
@@ -5406,7 +5431,7 @@ window.initGerencial = async function initGerencial(){
     }catch(e){ return false; }
   }
   window.atualizarResumoGerencialTodos = atualizarResumoGerencialTodos;
-  window.setMesGerencial = async function(ym){ mesSel = ym; dados = await carregarMes(mesSel); recepcaoResumo = await carregarResumoRecepcao(mesSel); render(); };
+  window.setMesGerencial = async function(ym){ mesSel = ym; sujo = false; dados = await carregarMes(mesSel); recepcaoResumo = await carregarResumoRecepcao(mesSel); render(); };
 
   dados = await carregarMes(mesSel);
   recepcaoResumo = await carregarResumoRecepcao(mesSel);
