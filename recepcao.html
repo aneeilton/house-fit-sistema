@@ -1094,11 +1094,24 @@ async function carregarSuplementos(){
   });
 }
 
+// Regra da recepção: cada dia tem UM lançamento. Depois de salvo, o dia fica fechado e só o gestor altera (pela Gestão).
+// Meses anteriores são somente consulta.
+function fcMesPassado(data){ return String(data).slice(0, 7) < hojeYM(); }
+
+function fcLinhaConsulta(v){
+  var h = '<div class="fc-grid">';
+  FC_CAMPOS.forEach(function(c){
+    h += '<div class="field"><label>' + c[2] + '</label><input type="text" class="fc-money" value="' + escAttr(fcMoneyToDisplay(v[c[0]])) + '" disabled></div>';
+  });
+  h += '</div>';
+  h += '<div class="fc-resumo"><span>Resumo do dia</span><b>' + fcBRL(fcTotal(v)) + '</b></div>';
+  return h;
+}
+
 function renderFechamento(){
   var box = document.getElementById('card-caixa');
   if (!box) return;
   var ed = fcSupDe(fcData);
-  var v = ed || { dinheiro: '', pix: '', cartao: '', crediario: '', recebParcDinheiro: '', recebParcPix: '' };
   var h = '<div class="fc-layout"><div class="fc-col-form">';
   var ultima = SUPS.reduce(function(m, x){ return (!m || x.data > m) ? x.data : m; }, null);
   if (ultima){
@@ -1106,21 +1119,34 @@ function renderFechamento(){
     if (atraso > 1) h += '<div class="aviso">⚠️ Fechamento de suplementos em atraso — o último foi em ' + fmtDataBR(ultima) + ' (' + atraso + ' dias atrás).</div>';
   }
   h += '<div class="card"><h3>Fechamento do caixa — Suplementos</h3>';
-  h += '<div class="cardsub">Um lançamento por dia — selecionar uma data já lançada carrega os valores para editar. Os planos entram automaticamente.</div>';
-  if (ed) h += '<div class="aviso">Editando o fechamento de ' + fmtDataBR(fcData) + '</div>';
-  h += '<div class="subform" id="fc-form">';
-  h += '<div class="field"><label>Data</label><input type="date" id="fc-data" value="' + escAttr(fcData) + '" max="' + todayISO() + '"></div>';
-  h += '<div class="fc-grid">';
-  FC_CAMPOS.forEach(function(c){
-    h += '<div class="field"><label>' + c[2] + '</label><input type="text" inputmode="decimal" class="fc-money" id="' + c[1] + '" value="' + escAttr(fcMoneyToDisplay(v[c[0]])) + '" placeholder="0,00"></div>';
-  });
+  h += '<div class="cardsub">Um lançamento por dia. Depois de salvo, o dia fica fechado e só o gestor altera, pela Gestão. Os planos entram automaticamente.</div>';
+
+  if (ed || fcMesPassado(fcData)){
+    // somente consulta
+    if (fcMsgTxt) h += '<div class="aviso">' + esc(fcMsgTxt) + '</div>';
+    if (ed){
+      h += '<div class="aviso">🔒 Dia ' + fmtDataBR(fcData) + ' já fechado' + (ed.lancadoPor ? ' por ' + esc(ed.lancadoPor) : '') + '. Somente consulta — para alterar, peça ao gestor (Gestão &gt; Lançar &gt; Entradas &gt; Suplementos).</div>';
+      h += '<div class="subform"><div class="field"><label>Data</label><input type="text" value="' + fmtDataBR(fcData) + '" disabled></div>' + fcLinhaConsulta(ed) + '</div>';
+    } else {
+      h += '<div class="aviso">Mês anterior: somente consulta. O dia ' + fmtDataBR(fcData) + ' não tem fechamento lançado; para lançar ou ajustar, peça ao gestor (Gestão).</div>';
+    }
+    if (fcData !== todayISO()) h += '<div class="acoes" style="margin-top:10px"><button class="btn-outline" id="fc-voltar-hoje">Voltar para hoje</button></div>';
+  } else {
+    // dia ainda aberto no mês atual: pode lançar
+    h += '<div class="subform" id="fc-form">';
+    h += '<div class="field"><label>Data</label><input type="date" id="fc-data" value="' + escAttr(fcData) + '" min="' + hojeYM() + '-01" max="' + todayISO() + '"></div>';
+    h += '<div class="fc-grid">';
+    FC_CAMPOS.forEach(function(c){
+      h += '<div class="field"><label>' + c[2] + '</label><input type="text" inputmode="decimal" class="fc-money" id="' + c[1] + '" value="" placeholder="0,00"></div>';
+    });
+    h += '</div>';
+    h += '<div class="fc-resumo"><span>Resumo do dia</span><b id="fc-resumo-live">' + fcBRL(0) + '</b></div>';
+    h += '<div class="field"><label>Seu nome (quem está lançando)</label><input type="text" id="fc-nome" value="' + escAttr(fcNome()) + '" placeholder="ex: Bruna"></div>';
+    h += '<div class="acoes" id="fc-acoes"><button class="btn" id="fc-salvar">Salvar lançamento</button>';
+    h += '<span class="msg" id="fc-msg">' + esc(fcMsgTxt) + '</span></div>';
+    h += '</div>';
+  }
   h += '</div>';
-  h += '<div class="fc-resumo"><span>Resumo do dia</span><b id="fc-resumo-live">' + fcBRL(fcTotal(v)) + '</b></div>';
-  h += '<div class="field"><label>Seu nome (quem está lançando)</label><input type="text" id="fc-nome" value="' + escAttr(fcNome()) + '" placeholder="ex: Bruna"></div>';
-  h += '<div class="acoes" id="fc-acoes"><button class="btn" id="fc-salvar">' + (ed ? 'Salvar alterações' : 'Salvar lançamento') + '</button>';
-  if (ed) h += '<button class="btn-outline" id="fc-cancelar">Cancelar edição</button>';
-  h += '<span class="msg" id="fc-msg">' + esc(fcMsgTxt) + '</span></div>';
-  h += '</div></div>';
   h += '</div><div class="fc-col-cal" id="fc-col-cal"></div></div>';
   box.innerHTML = h;
   renderFechamentoCal();
@@ -1160,7 +1186,7 @@ function renderFechamentoCal(){
   }
   h += '</div>';
   h += '<div class="fc-cal-leg"><span><i class="fc-bola ok"></i>dia fechado</span><span><i class="fc-bola hoje"></i>hoje</span></div>';
-  h += '<div class="cardsub" style="margin:8px 0 0">' + qtd + (qtd === 1 ? ' dia fechado' : ' dias fechados') + ' em ' + FC_MESES_LONGO[mes - 1] + '. Toque num dia para ver ou editar o fechamento dele.</div></div>';
+  h += '<div class="cardsub" style="margin:8px 0 0">' + qtd + (qtd === 1 ? ' dia fechado' : ' dias fechados') + ' em ' + FC_MESES_LONGO[mes - 1] + '. Toque num dia para consultar o fechamento dele.</div></div>';
   box.innerHTML = h;
 }
 
@@ -1169,20 +1195,26 @@ async function fcSalvar(entry){
   var msg = document.getElementById('fc-msg');
   if (btn) btn.disabled = true;
   if (msg) msg.textContent = 'Salvando…';
-  // confere no banco se a data já tem lançamento (outro aparelho pode ter salvo antes), para nunca duplicar o dia
+  // dia já fechado (talvez por outro aparelho agora há pouco) ou mês anterior: não grava nada
   var rq = await sb.from('suplementos').select('id').eq('data', entry.data);
-  if (!rq.error && rq.data && rq.data.length) entry.id = rq.data[0].id;
+  if (fcMesPassado(entry.data) || (!rq.error && rq.data && rq.data.length)){
+    if (btn) btn.disabled = false;
+    await carregarSuplementos();
+    fcMsgTxt = fcMesPassado(entry.data) ? 'Mês anterior: somente consulta. Para lançar, peça ao gestor.' : 'O dia ' + fmtDataBR(entry.data) + ' já foi fechado — alterações só pela Gestão.';
+    fcData = entry.data; fcMes = entry.data.slice(0, 7);
+    renderFechamento();
+    return;
+  }
   var row = { id: entry.id, data: entry.data, dinheiro: entry.dinheiro, pix: entry.pix, cartao: entry.cartao, crediario: entry.crediario,
     receb_parc_dinheiro: entry.recebParcDinheiro, receb_parc_pix: entry.recebParcPix, lancado_por: entry.lancadoPor,
     criado_em: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) };
-  var res = await sb.from('suplementos').upsert(row);
+  var res = await sb.from('suplementos').insert(row);
   if (btn) btn.disabled = false;
   if (res.error){
     if (msg) msg.textContent = 'Não consegui salvar: ' + (res.error.message || res.error.code || 'motivo desconhecido');
     return;
   }
-  var ex = fcSupDe(entry.data);
-  if (ex) Object.assign(ex, entry); else SUPS.push(entry);
+  SUPS.push(entry);
   fcData = todayISO();
   fcMes = hojeYM();
   fcMsgTxt = 'Fechamento de ' + fmtDataBR(entry.data) + ' salvo.';
@@ -1212,7 +1244,7 @@ async function fcSalvar(entry){
     var bDia = t && t.closest ? t.closest('[data-fc-dia]') : null;
     if (bDia && !bDia.disabled){ fcData = bDia.getAttribute('data-fc-dia'); fcMes = fcData.slice(0, 7); renderFechamento(); return; }
     if (!t || !t.id) return;
-    if (t.id === 'fc-cancelar'){ fcData = todayISO(); fcMes = hojeYM(); renderFechamento(); return; }
+    if (t.id === 'fc-voltar-hoje'){ fcData = todayISO(); fcMes = hojeYM(); renderFechamento(); return; }
     if (t.id === 'fc-anomalo-cancel'){ var b = document.getElementById('fc-anomalo'); if (b) b.remove(); return; }
     if (t.id === 'fc-anomalo-ok'){
       var bx = document.getElementById('fc-anomalo');
@@ -1228,9 +1260,10 @@ async function fcSalvar(entry){
     if (dataSel > todayISO()){ msg.textContent = 'A data não pode ser no futuro.'; return; }
     var nome = (document.getElementById('fc-nome').value || '').trim();
     if (nome) fcGuardarNome(nome);
-    var existente = fcSupDe(dataSel);
+    if (fcSupDe(dataSel)){ msg.textContent = 'Esse dia já está fechado — alterações só pela Gestão.'; return; }
+    if (fcMesPassado(dataSel)){ msg.textContent = 'Meses anteriores: somente consulta.'; return; }
     var entry = fcLerCampos();
-    entry.id = existente ? existente.id : uid();
+    entry.id = uid();
     entry.data = dataSel;
     entry.lancadoPor = nome;
     var check = fcAnomalia(entry);
