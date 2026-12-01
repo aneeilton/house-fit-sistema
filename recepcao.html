@@ -128,6 +128,16 @@
     .acoes{width:100%}
   }
 
+  .fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fc-grid .field{margin-bottom:0}
+  .subform input.fc-money{text-align:right;font-variant-numeric:tabular-nums}
+  .fc-resumo{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:12px 14px;margin:14px 0 10px;font-size:14px}
+  .fc-resumo b{font-size:17px;font-variant-numeric:tabular-nums}
+  @media (max-width:480px){
+    .mtab{padding:8px 4px;font-size:12px}
+    .fc-grid{gap:8px}
+  }
+
   /* Tela de PC: aproveita a largura em vez de ficar uma coluna estreita centralizada */
   @media (min-width:900px){
     .wrap{max-width:1180px}
@@ -167,6 +177,7 @@
       <button class="mtab active" data-area="nutri">Nutricionista</button>
       <button class="mtab" data-area="visit">Visitantes</button>
       <button class="mtab" data-area="validade">Validade</button>
+      <button class="mtab" data-area="caixa">Fechamento caixa</button>
     </nav>
 
     <!-- ================= NUTRICIONISTA ================= -->
@@ -216,6 +227,11 @@
     <!-- ================= VALIDADE ================= -->
     <section class="area" id="area-validade">
       <div id="card-validade"></div>
+    </section>
+
+    <!-- ================= FECHAMENTO CAIXA (suplementos) ================= -->
+    <section class="area" id="area-caixa">
+      <div id="card-caixa"></div>
     </section>
   </div>
 </div>
@@ -977,6 +993,191 @@ document.getElementById('lista-visitantes').addEventListener('change', async fun
   }
 });
 
+/* ---------------- FECHAMENTO CAIXA — vendas de Suplementos do dia ----------------
+   Grava na mesma tabela "suplementos" da Gestão (Lançar entradas > Suplementos), com os mesmos campos.
+   Os planos não entram aqui: vêm automaticamente do NextFit Pay. */
+var SUPS = [];
+var fcData = todayISO();
+var fcMsgTxt = '';
+var FC_CAMPOS = [
+  ['dinheiro', 'fc-dinheiro', 'Venda Dinheiro'],
+  ['pix', 'fc-pix', 'Venda Pix'],
+  ['cartao', 'fc-cartao', 'Venda Cartão'],
+  ['crediario', 'fc-crediario', 'Venda Crediário'],
+  ['recebParcDinheiro', 'fc-recebdinheiro', 'Receb. Parc. Dinheiro'],
+  ['recebParcPix', 'fc-recebpix', 'Recebim. Parcela Pix']
+];
+function fcN(v){ var x = parseFloat(v); return isNaN(x) ? 0 : x; }
+function fcCentsToBRL(cents){
+  cents = Math.round(cents);
+  var neg = cents < 0; cents = Math.abs(cents);
+  var t = String(cents);
+  while (t.length < 3) t = '0' + t;
+  var inteiro = t.slice(0, -2).replace(/^0+(?=\d)/, '');
+  if (inteiro === '') inteiro = '0';
+  inteiro = inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (neg ? '-' : '') + inteiro + ',' + t.slice(-2);
+}
+function fcMoneyToDisplay(v){
+  if (v === '' || v == null) return '';
+  var num = Number(v);
+  return isNaN(num) ? '' : fcCentsToBRL(Math.round(num * 100));
+}
+function fcDisplayToNumber(str){
+  if (!str) return 0;
+  var x = parseFloat(String(str).replace(/\./g, '').replace(',', '.'));
+  return isNaN(x) ? 0 : x;
+}
+function fcOnMoneyInput(ev){
+  var el = ev.target;
+  var ds = String(el.value || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (!ds) ds = '0';
+  el.value = fcCentsToBRL(parseInt(ds, 10));
+  try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){}
+}
+function fcBRL(v){
+  return (v < 0 ? '-' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fcTotal(e){
+  return fcN(e.dinheiro) + fcN(e.pix) + fcN(e.cartao) + fcN(e.crediario) + fcN(e.recebParcDinheiro) + fcN(e.recebParcPix);
+}
+function fcSupDe(data){ return SUPS.filter(function(x){ return x.data === data; })[0] || null; }
+function fcNome(){ try { return localStorage.getItem('lancamento_meu_nome') || ''; } catch(e){ return ''; } }
+function fcGuardarNome(v){ try { localStorage.setItem('lancamento_meu_nome', v); } catch(e){} }
+function fcLerCampos(){
+  var e = {};
+  FC_CAMPOS.forEach(function(c){ e[c[0]] = fcDisplayToNumber((document.getElementById(c[1]) || {}).value); });
+  return e;
+}
+// compara com a média dos últimos 14 lançamentos para avisar de um zero a mais ou a menos (mesma regra da Gestão)
+function fcAnomalia(entry){
+  var vals = SUPS.filter(function(x){ return x.id !== entry.id; })
+    .sort(function(a, b){ return a.data.localeCompare(b.data); })
+    .map(fcTotal).slice(-14);
+  if (vals.length < 3) return { anomalous: false };
+  var avg = vals.reduce(function(a, b){ return a + b; }, 0) / vals.length;
+  var novo = fcTotal(entry);
+  if (avg <= 0) return { anomalous: false };
+  return { anomalous: novo > avg * 2.5 || novo < avg * 0.4, avg: avg, novo: novo };
+}
+
+async function carregarSuplementos(){
+  var r = await sb.from('suplementos').select('*').order('data', { ascending: false });
+  SUPS = (r.data || []).map(function(x){
+    return { id: x.id, data: String(x.data).slice(0, 10), dinheiro: x.dinheiro, pix: x.pix, cartao: x.cartao, crediario: x.crediario,
+      recebParcDinheiro: x.receb_parc_dinheiro, recebParcPix: x.receb_parc_pix, lancadoPor: x.lancado_por };
+  });
+}
+
+function renderFechamento(){
+  var box = document.getElementById('card-caixa');
+  if (!box) return;
+  var ed = fcSupDe(fcData);
+  var v = ed || { dinheiro: '', pix: '', cartao: '', crediario: '', recebParcDinheiro: '', recebParcPix: '' };
+  var h = '';
+  var ultima = SUPS.reduce(function(m, x){ return (!m || x.data > m) ? x.data : m; }, null);
+  if (ultima){
+    var atraso = diasEntre(ultima, todayISO());
+    if (atraso > 1) h += '<div class="aviso">⚠️ Fechamento de suplementos em atraso — o último foi em ' + fmtDataBR(ultima) + ' (' + atraso + ' dias atrás).</div>';
+  }
+  h += '<div class="card"><h3>Fechamento do caixa — Suplementos</h3>';
+  h += '<div class="cardsub">Um lançamento por dia — selecionar uma data já lançada carrega os valores para editar. Os planos entram automaticamente.</div>';
+  if (ed) h += '<div class="aviso">Editando o fechamento de ' + fmtDataBR(fcData) + '</div>';
+  h += '<div class="subform" id="fc-form">';
+  h += '<div class="field"><label>Data</label><input type="date" id="fc-data" value="' + escAttr(fcData) + '" max="' + todayISO() + '"></div>';
+  h += '<div class="fc-grid">';
+  FC_CAMPOS.forEach(function(c){
+    h += '<div class="field"><label>' + c[2] + '</label><input type="text" inputmode="decimal" class="fc-money" id="' + c[1] + '" value="' + escAttr(fcMoneyToDisplay(v[c[0]])) + '" placeholder="0,00"></div>';
+  });
+  h += '</div>';
+  h += '<div class="fc-resumo"><span>Resumo do dia</span><b id="fc-resumo-live">' + fcBRL(fcTotal(v)) + '</b></div>';
+  h += '<div class="field"><label>Seu nome (quem está lançando)</label><input type="text" id="fc-nome" value="' + escAttr(fcNome()) + '" placeholder="ex: Bruna"></div>';
+  h += '<div class="acoes" id="fc-acoes"><button class="btn" id="fc-salvar">' + (ed ? 'Salvar alterações' : 'Salvar lançamento') + '</button>';
+  if (ed) h += '<button class="btn-outline" id="fc-cancelar">Cancelar edição</button>';
+  h += '<span class="msg" id="fc-msg">' + esc(fcMsgTxt) + '</span></div>';
+  h += '</div></div>';
+  box.innerHTML = h;
+  fcMsgTxt = '';
+}
+
+async function fcSalvar(entry){
+  var btn = document.getElementById('fc-salvar');
+  var msg = document.getElementById('fc-msg');
+  if (btn) btn.disabled = true;
+  if (msg) msg.textContent = 'Salvando…';
+  // confere no banco se a data já tem lançamento (outro aparelho pode ter salvo antes), para nunca duplicar o dia
+  var rq = await sb.from('suplementos').select('id').eq('data', entry.data);
+  if (!rq.error && rq.data && rq.data.length) entry.id = rq.data[0].id;
+  var row = { id: entry.id, data: entry.data, dinheiro: entry.dinheiro, pix: entry.pix, cartao: entry.cartao, crediario: entry.crediario,
+    receb_parc_dinheiro: entry.recebParcDinheiro, receb_parc_pix: entry.recebParcPix, lancado_por: entry.lancadoPor,
+    criado_em: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) };
+  var res = await sb.from('suplementos').upsert(row);
+  if (btn) btn.disabled = false;
+  if (res.error){
+    if (msg) msg.textContent = 'Não consegui salvar: ' + (res.error.message || res.error.code || 'motivo desconhecido');
+    return;
+  }
+  var ex = fcSupDe(entry.data);
+  if (ex) Object.assign(ex, entry); else SUPS.push(entry);
+  fcData = todayISO();
+  fcMsgTxt = 'Fechamento de ' + fmtDataBR(entry.data) + ' salvo.';
+  renderFechamento();
+}
+
+(function ligarFechamento(){
+  var box = document.getElementById('card-caixa');
+  if (!box) return;
+  box.addEventListener('input', function(e){
+    if (!e.target || !e.target.classList || !e.target.classList.contains('fc-money')) return;
+    fcOnMoneyInput(e);
+    var live = document.getElementById('fc-resumo-live');
+    if (live) live.textContent = fcBRL(fcTotal(fcLerCampos()));
+  });
+  box.addEventListener('change', function(e){
+    if (e.target && e.target.id === 'fc-data' && e.target.value){ fcData = e.target.value; renderFechamento(); }
+  });
+  box.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'fc-cancelar'){ fcData = todayISO(); renderFechamento(); return; }
+    if (t.id === 'fc-anomalo-cancel'){ var b = document.getElementById('fc-anomalo'); if (b) b.remove(); return; }
+    if (t.id === 'fc-anomalo-ok'){
+      var bx = document.getElementById('fc-anomalo');
+      var ent = bx && bx._entrada;
+      if (bx) bx.remove();
+      if (ent) fcSalvar(ent);
+      return;
+    }
+    if (t.id !== 'fc-salvar') return;
+    var msg = document.getElementById('fc-msg');
+    var dataSel = (document.getElementById('fc-data') || {}).value;
+    if (!dataSel){ msg.textContent = 'Escolha a data do fechamento.'; return; }
+    if (dataSel > todayISO()){ msg.textContent = 'A data não pode ser no futuro.'; return; }
+    var nome = (document.getElementById('fc-nome').value || '').trim();
+    if (nome) fcGuardarNome(nome);
+    var existente = fcSupDe(dataSel);
+    var entry = fcLerCampos();
+    entry.id = existente ? existente.id : uid();
+    entry.data = dataSel;
+    entry.lancadoPor = nome;
+    var check = fcAnomalia(entry);
+    if (check.anomalous){
+      var antigo = document.getElementById('fc-anomalo'); if (antigo) antigo.remove();
+      var aviso = document.createElement('div');
+      aviso.id = 'fc-anomalo';
+      aviso.className = 'aviso';
+      aviso._entrada = entry;
+      aviso.innerHTML = '⚠️ Esse valor (' + fcBRL(check.novo) + ') está bem diferente da média recente (' + fcBRL(check.avg) + '). Confere se não foi um zero a mais ou a menos.'
+        + '<div class="acoes" style="margin-top:8px"><button class="btn" id="fc-anomalo-ok">Confirmar mesmo assim</button>'
+        + '<button class="btn-outline" id="fc-anomalo-cancel">Revisar valores</button></div>';
+      var acoes = document.getElementById('fc-acoes');
+      acoes.parentNode.insertBefore(aviso, acoes);
+      return;
+    }
+    fcSalvar(entry);
+  });
+})();
+
 /* ---------------- abas principais ---------------- */
 document.querySelectorAll('.mtab').forEach(function(b){
   b.addEventListener('click', function(){
@@ -990,8 +1191,8 @@ document.querySelectorAll('.mtab').forEach(function(b){
 async function bootApp(){
   document.getElementById('tela-login').style.display = 'none';
   document.getElementById('app').style.display = '';
-  await Promise.all([carregarNutri(), carregarVisit(), carregarValidade()]);
-  renderRepasse(); renderAgendaMes(); renderVisitantes(); renderValidade();
+  await Promise.all([carregarNutri(), carregarVisit(), carregarValidade(), carregarSuplementos()]);
+  renderRepasse(); renderAgendaMes(); renderVisitantes(); renderValidade(); renderFechamento();
 }
 function mostrarLogin(msg){
   document.getElementById('app').style.display = 'none';
