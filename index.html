@@ -588,6 +588,12 @@
   .viz-root .btn-sair.btn-mini { font-size: 10px; padding: 4px 9px; }
 
   /* Conferir: histórico de conferências mostra ~3 linhas e rola dentro do quadro */
+  /* Conferência dos lançamentos do mês */
+  #conferencia-lancamentos table.datatable { font-size: 12px; }
+  #conferencia-lancamentos .conf-ok { color: var(--good); font-weight: 600; }
+  #conferencia-lancamentos .conf-falta { color: var(--critical); font-weight: 600; }
+  #conferencia-lancamentos .conf-neutro { color: var(--muted); }
+  #conferencia-lancamentos .conf-resumo { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0 10px; }
   #conciliacao-historico.hist-3ultimas .scroll-table { max-height: 168px; }
   #conciliacao-historico table.datatable { font-size: 11px; }
   #conciliacao-historico table.datatable th,
@@ -755,6 +761,13 @@
         <h3>Confronto de caixa</h3>
         <div class="cardsub">Apurado (vendas − despesas − compras, suplementos + planos) x saldo online das contas</div>
         <div id="confronto-diaria"></div>
+      </div>
+
+      <!-- 2b — Conferência dos lançamentos do mês -->
+      <div class="card">
+        <h3>Conferência dos lançamentos do mês</h3>
+        <div class="cardsub">Confere se todos os dias de trabalho têm lançamento: Suplementos = 1 por dia; Planos = 2 por dia (manhã e tarde), e 1 só aos sábados. Domingos e feriados não entram. Segue o mês escolhido no topo.</div>
+        <div id="conferencia-lancamentos"></div>
       </div>
 
       <!-- 3 — Conciliação bancária por dia -->
@@ -2011,8 +2024,156 @@ window.renderConciliacaoDias = function renderConciliacaoDias() {
   rows += `<tr><td>TOTAL</td><td class="num">${fmtBRL(cc.totais.dinheiro)}</td><td class="num">${fmtBRL(cc.totais.pix)}</td><td class="num">${fmtBRL(cc.totais.cartao)}</td><td class="num">${cc.totais.estornos ? '-' + fmtBRL(cc.totais.estornos) : '—'}</td><td class="num">${fmtBRL(cc.totais.total)}</td></tr>`;
   document.getElementById('tabela-conciliacao').innerHTML =
     `<thead><tr><th>Data</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Estornos</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody>`;
+  if (window.renderConferenciaLancamentos) window.renderConferenciaLancamentos();
 };
 renderConciliacaoDias();
+
+// ================= CONFERÊNCIA DOS LANÇAMENTOS DO MÊS =================
+// Regra: Suplementos = 1 lançamento por dia; Planos = 2 por dia (manhã e tarde), 1 só no sábado.
+// Domingos e feriados não são cobrados. Feriados: os da aba Escala para o mês (inclui municipais); se o mês
+// ainda não foi salvo na Escala, usa só os feriados nacionais (Carnaval e Corpus Christi são facultativos).
+var CONF_FERIADOS = {};      // ym -> [{data, nome}]
+var CONF_FERIADOS_FONTE = {};// ym -> 'escala' | 'nacional'
+var CONF_CARREGANDO = {};
+var CONF_MOSTRAR_TODOS = false;
+
+function confPascoa(ano){
+  var a = ano % 19, b = Math.floor(ano/100), c = ano % 100;
+  var d = Math.floor(b/4), e = b % 4;
+  var f = Math.floor((b+8)/25);
+  var g = Math.floor((b-f+1)/3);
+  var h = (19*a + b - d - g + 15) % 30;
+  var i = Math.floor(c/4), k = c % 4;
+  var l = (32 + 2*e + 2*i - h - k) % 7;
+  var m = Math.floor((a + 11*h + 22*l)/451);
+  var mes = Math.floor((h + l - 7*m + 114)/31);
+  var dia = ((h + l - 7*m + 114) % 31) + 1;
+  return new Date(ano, mes-1, dia);
+}
+function confIso(a, m, d){ return a + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0'); }
+function confNacionaisDoMes(ym){
+  var ano = parseInt(ym.slice(0,4), 10);
+  var pas = confPascoa(ano);
+  var sexta = new Date(pas.getFullYear(), pas.getMonth(), pas.getDate() - 2);
+  var lista = [
+    [confIso(ano,1,1), 'Confraternização Universal'],
+    [confIso(sexta.getFullYear(), sexta.getMonth()+1, sexta.getDate()), 'Sexta-feira Santa'],
+    [confIso(ano,4,21), 'Tiradentes'],
+    [confIso(ano,5,1), 'Dia do Trabalho'],
+    [confIso(ano,9,7), 'Independência do Brasil'],
+    [confIso(ano,10,12), 'Nossa Senhora Aparecida'],
+    [confIso(ano,11,2), 'Finados'],
+    [confIso(ano,11,15), 'Proclamação da República'],
+    [confIso(ano,11,20), 'Consciência Negra'],
+    [confIso(ano,12,25), 'Natal']
+  ];
+  return lista.filter(function(x){ return x[0].slice(0,7) === ym; }).map(function(x){ return { data:x[0], nome:x[1] }; });
+}
+function confCarregarFeriados(ym){
+  if (CONF_FERIADOS[ym] || CONF_CARREGANDO[ym]) return;
+  CONF_FERIADOS[ym] = confNacionaisDoMes(ym);
+  CONF_FERIADOS_FONTE[ym] = 'nacional';
+  if (!window.sb) return;
+  CONF_CARREGANDO[ym] = true;
+  window.sb.from('escala_mensal').select('feriados').eq('mes', ym).maybeSingle().then(function(r){
+    CONF_CARREGANDO[ym] = false;
+    if (r && r.data && Array.isArray(r.data.feriados)){
+      CONF_FERIADOS[ym] = r.data.feriados.filter(function(f){ return f && f.data; }).map(function(f){ return { data:f.data, nome:f.nome || 'Feriado' }; });
+      CONF_FERIADOS_FONTE[ym] = 'escala';
+      if (window.renderConferenciaLancamentos) window.renderConferenciaLancamentos();
+    }
+  }, function(){ CONF_CARREGANDO[ym] = false; });
+}
+
+window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
+  var box = document.getElementById('conferencia-lancamentos');
+  if (!box) return;
+  var ym = window.mesGlobal || todayISOTop().slice(0,7);
+  confCarregarFeriados(ym);
+  var fer = {};
+  (CONF_FERIADOS[ym] || []).forEach(function(f){ fer[f.data] = f.nome; });
+
+  var sup = {}, pla = {};
+  ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.suplementos) || []).forEach(function(e){
+    if (e.data && String(e.data).slice(0,7) === ym) sup[e.data] = (sup[e.data] || 0) + 1;
+  });
+  ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.planos) || []).forEach(function(e){
+    if (!e.data || String(e.data).slice(0,7) !== ym) return;
+    var o = pla[e.data] = pla[e.data] || { manha:0, tarde:0, outro:0, total:0 };
+    if (e.periodo === 'manha') o.manha++; else if (e.periodo === 'tarde') o.tarde++; else o.outro++;
+    o.total++;
+  });
+
+  var hoje = todayISOTop();
+  var q = ym.split('-'), ano = parseInt(q[0],10), mes = parseInt(q[1],10);
+  var diasNoMes = new Date(ano, mes, 0).getDate();
+  var SEM = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  var linhas = [], exigidos = 0, comPendencia = 0, pendentesHoje = 0, totalFaltas = 0;
+
+  function cel(qtd, esperado){
+    if (qtd === esperado) return '<span class="conf-ok">✓</span>';
+    if (qtd === 0) return '<span class="conf-falta">faltando</span>';
+    return '<span class="conf-falta">' + qtd + ' lançamentos</span>';
+  }
+
+  for (var d = 1; d <= diasNoMes; d++){
+    var iso = confIso(ano, mes, d);
+    if (iso > hoje) break;
+    var dow = new Date(iso + 'T00:00:00').getDay();
+    var rotulo = String(d).padStart(2,'0') + '/' + String(mes).padStart(2,'0') + ' ' + SEM[dow];
+    var s = sup[iso] || 0;
+    var pl = pla[iso] || { manha:0, tarde:0, outro:0, total:0 };
+    var dispensa = dow === 0 ? 'Domingo' : (fer[iso] ? 'Feriado: ' + fer[iso] : '');
+    if (dispensa){
+      var extra = (s || pl.total) ? ' <span class="conf-neutro">(houve lançamento)</span>' : '';
+      linhas.push({ problema:false, html:'<tr><td>' + rotulo + '</td><td colspan="3" class="conf-neutro">' + dispensa + extra + '</td></tr>' });
+      continue;
+    }
+    var ehHoje = iso === hoje;
+    var falhas = [];
+    var cSup, cMan, cTar;
+    if (s !== 1) falhas.push(s === 0 ? 'Suplementos' : 'Suplementos duplicado');
+    cSup = cel(s, 1);
+    if (dow === 6){
+      // sábado: um lançamento só, de qualquer período
+      if (pl.total !== 1) falhas.push(pl.total === 0 ? 'Planos' : 'Planos duplicado');
+      var txtSab = pl.total === 1 ? '<span class="conf-ok">✓ (1 lançamento)</span>' : (pl.total === 0 ? '<span class="conf-falta">faltando</span>' : '<span class="conf-falta">' + pl.total + ' lançamentos</span>');
+      cMan = txtSab; cTar = '<span class="conf-neutro">—</span>';
+    } else {
+      if (pl.manha !== 1) falhas.push(pl.manha === 0 ? 'Planos manhã' : 'Planos manhã duplicado');
+      if (pl.tarde !== 1) falhas.push(pl.tarde === 0 ? 'Planos tarde' : 'Planos tarde duplicado');
+      cMan = cel(pl.manha, 1); cTar = cel(pl.tarde, 1);
+    }
+    var soFaltaDeHoje = ehHoje && falhas.every(function(f){ return !/duplicado/.test(f); });
+    var sit;
+    if (!falhas.length){ sit = '<span class="conf-ok">Completo</span>'; exigidos++; }
+    else if (soFaltaDeHoje){ sit = '<span class="conf-neutro">Hoje — ainda em andamento</span>'; pendentesHoje++; }
+    else { sit = '<span class="conf-falta">' + falhas.join(', ') + '</span>'; exigidos++; comPendencia++; totalFaltas += falhas.length; }
+    linhas.push({ problema: !!falhas.length && !soFaltaDeHoje, hoje: ehHoje, html:'<tr><td>' + rotulo + '</td><td>' + cSup + '</td><td>' + cMan + '</td><td>' + cTar + '</td><td>' + sit + '</td></tr>' });
+  }
+
+  // cabeçalho do resumo
+  var h = '<div class="conf-resumo">';
+  if (!exigidos && !comPendencia) h += '<span class="badge warning">Ainda não há dia fechado para conferir neste mês</span>';
+  else if (!comPendencia) h += '<span class="badge good">Tudo lançado: ' + exigidos + (exigidos === 1 ? ' dia conferido' : ' dias conferidos') + ', sem pendências</span>';
+  else h += '<span class="badge critical">' + comPendencia + (comPendencia === 1 ? ' dia com pendência' : ' dias com pendência') + ' em ' + exigidos + ' conferidos</span>';
+  if (pendentesHoje) h += '<span class="badge warning">Hoje ainda em andamento</span>';
+  h += '</div>';
+
+  var mostrar = linhas.filter(function(l){ return CONF_MOSTRAR_TODOS || l.problema || l.hoje; });
+  if (!mostrar.length){
+    h += '<div class="mod-aviso">Nenhuma pendência para mostrar.</div>';
+  } else {
+    h += '<div class="scroll-table"><table class="datatable"><thead><tr><th>Dia</th><th>Suplementos</th><th>Planos manhã</th><th>Planos tarde</th><th>Situação</th></tr></thead><tbody>';
+    mostrar.forEach(function(l){ h += l.html; });
+    h += '</tbody></table></div>';
+  }
+  h += '<div style="margin-top:10px"><button type="button" class="btn-dash" id="conf-toggle">' + (CONF_MOSTRAR_TODOS ? 'Mostrar só pendências' : 'Mostrar todos os dias') + '</button></div>';
+  h += '<div class="mod-aviso">Feriados considerados: ' + (CONF_FERIADOS_FONTE[ym] === 'escala' ? 'os cadastrados na aba Escala para este mês' : 'só os nacionais (a Escala ainda não foi salva para este mês)') + '. Nos sábados, conta 1 lançamento de Planos, de qualquer período.</div>';
+  box.innerHTML = h;
+  var bt = document.getElementById('conf-toggle');
+  if (bt) bt.addEventListener('click', function(){ CONF_MOSTRAR_TODOS = !CONF_MOSTRAR_TODOS; window.renderConferenciaLancamentos(); });
+};
 
 // ================= ANUAL (divisão de lucros da sociedade) =================
 window.renderAnual = function renderAnual() {
