@@ -306,6 +306,33 @@
   #app .card.saida { border-top-color: var(--text-primary); }
   #app .mes-selector { display:flex; align-items:center; gap:8px; margin-bottom: 14px; font-size: 13px; color: var(--text-secondary); }
   #app .mes-selector select { padding: 7px 10px; font-size: 13px; border-radius: 7px; border: 1.5px solid var(--border); background: var(--input-bg); color: var(--text-primary); font-weight: 600; }
+  /* Visão do mês ao lado dos formulários de lançamento */
+  #app .ent-layout { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  #app .ent-col-form { flex:1 1 420px; min-width:300px; max-width:640px; }
+  #app .ent-col-cal { flex:1 1 290px; min-width:270px; max-width:360px; position:sticky; top:12px; }
+  #app .ent-cal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:14px; }
+  #app .ent-cal-head b::first-letter { text-transform:uppercase; }
+  #app .ent-cal-nav { display:flex; gap:4px; }
+  #app .ent-cal-btn { background:none; border:1px solid var(--border); border-radius:8px; width:30px; height:30px; font-size:18px; line-height:1; color:var(--text-secondary); cursor:pointer; }
+  #app .ent-cal-btn:disabled { opacity:.35; cursor:default; }
+  #app .ent-cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
+  #app .ent-cal-sem { font-size:11px; font-weight:700; color:var(--muted); padding:4px 0; }
+  #app .ent-dia { position:relative; aspect-ratio:1; border:0; background:none; border-radius:50%; font:inherit; font-size:13px; color:var(--text-primary); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+  #app .ent-dia:hover:not(:disabled) { background:var(--page); }
+  #app .ent-dia:disabled { color:var(--muted); opacity:.4; cursor:default; }
+  #app .ent-dia.dispensa { color:var(--muted); opacity:.55; }
+  #app .ent-dia.falta { box-shadow: inset 0 0 0 1.5px var(--critical); color:var(--critical); font-weight:600; }
+  #app .ent-dia.parcial { background: color-mix(in srgb, var(--warning) 40%, transparent); font-weight:600; }
+  #app .ent-dia.completo { background:var(--good); color:#fff; font-weight:600; }
+  #app .ent-dia.completo:hover:not(:disabled) { background:var(--good); }
+  #app .ent-dia.hoje { box-shadow: inset 0 0 0 2px var(--accent); }
+  #app .ent-dia.sel { outline:2px solid var(--text-primary); outline-offset:1px; }
+  #app .ent-cal-leg { display:flex; gap:10px 14px; flex-wrap:wrap; margin-top:10px; font-size:11.5px; color:var(--text-secondary); }
+  #app .ent-bola { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:-1px; margin-right:4px; }
+  #app .ent-bola.completo { background:var(--good); }
+  #app .ent-bola.parcial { background: color-mix(in srgb, var(--warning) 55%, transparent); }
+  #app .ent-bola.falta { box-shadow: inset 0 0 0 1.5px var(--critical); }
+  #app .ent-bola.dispensa { background:var(--muted); opacity:.45; }
   #app .atraso-banner { background: #fff3e6; border: 1px solid var(--warning); color: #7a3d00; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
   #app[data-theme="dark"] .atraso-banner, #app:not([data-theme="light"]) .atraso-banner { background: #3a2200; color: #ffce9e; }
   @media (prefers-color-scheme: dark) { #app:not([data-theme="light"]) .atraso-banner { background: #3a2200; color: #ffce9e; } }
@@ -2081,6 +2108,7 @@ function confCarregarFeriados(ym){
       CONF_FERIADOS[ym] = r.data.feriados.filter(function(f){ return f && f.data; }).map(function(f){ return { data:f.data, nome:f.nome || 'Feriado' }; });
       CONF_FERIADOS_FONTE[ym] = 'escala';
       if (window.renderConferenciaLancamentos) window.renderConferenciaLancamentos();
+      if (window.renderEntCal) window.renderEntCal();
     }
   }, function(){ CONF_CARREGANDO[ym] = false; });
 }
@@ -2641,10 +2669,73 @@ window.initFinanceiro = async function initFinanceiro(){
     return html;
   }
 
+  // ---- Visão do mês: dias já lançados (Suplementos 1/dia; Planos 2/dia, 1 no sábado) ----
+  var entCalMes = todayISO().slice(0,7);
+  var ENT_MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function entSomaMes(ym, delta){
+    var q = ym.split('-');
+    var d = new Date(+q[0], +q[1] - 1 + delta, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function entCalHtml(){
+    var ym = entCalMes;
+    if (typeof confCarregarFeriados === 'function') confCarregarFeriados(ym);
+    var fer = {};
+    ((typeof CONF_FERIADOS !== 'undefined' && CONF_FERIADOS[ym]) || []).forEach(function(f){ fer[f.data] = f.nome; });
+    var sup = {}, pla = {};
+    (STATE.suplementos || []).forEach(function(e){ if (e.data && String(e.data).slice(0,7) === ym) sup[e.data] = (sup[e.data] || 0) + 1; });
+    (STATE.planos || []).forEach(function(e){
+      if (!e.data || String(e.data).slice(0,7) !== ym) return;
+      var o = pla[e.data] = pla[e.data] || { manha:0, tarde:0, total:0 };
+      if (e.periodo === 'manha') o.manha++; else if (e.periodo === 'tarde') o.tarde++;
+      o.total++;
+    });
+    var q = ym.split('-'), ano = +q[0], mes = +q[1];
+    var primeiro = new Date(ano, mes - 1, 1).getDay();
+    var diasNoMes = new Date(ano, mes, 0).getDate();
+    var hoje = todayISO();
+    var completos = 0, cobrados = 0;
+    var h = '<div class="card"><div class="ent-cal-head"><b>' + ENT_MESES[mes - 1] + ' de ' + ano + '</b><span class="ent-cal-nav">'
+      + '<button type="button" class="ent-cal-btn" data-ent-mes="-1" aria-label="Mês anterior">‹</button>'
+      + '<button type="button" class="ent-cal-btn" data-ent-mes="1" aria-label="Próximo mês"' + (entSomaMes(ym, 1) > hoje.slice(0,7) ? ' disabled' : '') + '>›</button></span></div>';
+    h += '<div class="ent-cal-grid">';
+    ['D','S','T','Q','Q','S','S'].forEach(function(l){ h += '<span class="ent-cal-sem">' + l + '</span>'; });
+    for (var i = 0; i < primeiro; i++) h += '<span></span>';
+    for (var d = 1; d <= diasNoMes; d++){
+      var iso = ym + '-' + String(d).padStart(2, '0');
+      var dow = new Date(iso + 'T00:00:00').getDay();
+      var s1 = sup[iso] || 0;
+      var p = pla[iso] || { manha:0, tarde:0, total:0 };
+      var status, dica;
+      var dispensa = dow === 0 ? 'Domingo' : (fer[iso] ? 'Feriado: ' + fer[iso] : '');
+      var supOk = s1 === 1;
+      var plOk = dow === 6 ? p.total === 1 : (p.manha === 1 && p.tarde === 1);
+      var txtSup = 'Suplementos: ' + (s1 === 0 ? 'faltando' : (s1 === 1 ? 'ok' : s1 + ' lançamentos'));
+      var txtPla = dow === 6 ? 'Planos: ' + (p.total === 0 ? 'faltando' : (p.total === 1 ? 'ok' : p.total + ' lançamentos'))
+        : 'Planos manhã: ' + (p.manha === 0 ? 'faltando' : (p.manha === 1 ? 'ok' : p.manha + ' lançamentos')) + ' · tarde: ' + (p.tarde === 0 ? 'faltando' : (p.tarde === 1 ? 'ok' : p.tarde + ' lançamentos'));
+      if (dispensa){ status = 'dispensa'; dica = dispensa; }
+      else if (supOk && plOk){ status = 'completo'; dica = 'Dia completo — ' + txtSup + ' · ' + txtPla; if (iso <= hoje){ completos++; cobrados++; } }
+      else if (s1 === 0 && p.total === 0){ status = iso === hoje ? 'vazio' : (iso < hoje ? 'falta' : 'vazio'); dica = iso > hoje ? '' : 'Sem lançamento — ' + txtSup + ' · ' + txtPla; if (iso < hoje) cobrados++; }
+      else { status = 'parcial'; dica = txtSup + ' · ' + txtPla; if (iso < hoje) cobrados++; }
+      var cls = 'ent-dia ' + status + (iso === hoje ? ' hoje' : '') + (iso === supForm.data ? ' sel' : '');
+      h += '<button type="button" class="' + cls + '" data-ent-dia="' + iso + '" title="' + escapeAttr(dica) + '"' + (iso > hoje ? ' disabled' : '') + '>' + d + '</button>';
+    }
+    h += '</div>';
+    h += '<div class="ent-cal-leg"><span><i class="ent-bola completo"></i>completo</span><span><i class="ent-bola parcial"></i>incompleto</span><span><i class="ent-bola falta"></i>sem lançamento</span><span><i class="ent-bola dispensa"></i>domingo / feriado</span></div>';
+    h += '<div class="cardsub" style="margin:8px 0 0">' + completos + ' de ' + cobrados + (cobrados === 1 ? ' dia completo' : ' dias completos') + ' neste mês. Completo = Suplementos 1 vez e Planos manhã + tarde (sábado: 1 só). Toque num dia para abrir os lançamentos dele nos formulários.</div></div>';
+    return h;
+  }
+  window.renderEntCal = function(){
+    var box = document.getElementById('ent-cal');
+    if (box) box.innerHTML = entCalHtml();
+  };
+
   function renderEntradasTab(state){
     return '<div class="section-divider">Lançamentos do dia</div>'
+      + '<div class="ent-layout"><div class="ent-col-form">'
       + renderSuplementosTab(state, 'form')
       + renderPlanosTab(state, 'form')
+      + '</div><div class="ent-col-cal" id="ent-cal">' + entCalHtml() + '</div></div>'
       + '<div class="section-divider">Histórico do mês</div>'
       + renderSuplementosTab(state, 'lista')
       + renderPlanosTab(state, 'lista');
@@ -3014,6 +3105,26 @@ window.initFinanceiro = async function initFinanceiro(){
     var mesSelect = document.getElementById('mes-selecionado');
     if (mesSelect) mesSelect.addEventListener('change', function(){ mesSelecionado = mesSelect.value; paint(); });
 
+    var entCal = document.getElementById('ent-cal');
+    if (entCal) entCal.addEventListener('click', function(ev){
+      var t = ev.target;
+      var bMes = t && t.closest ? t.closest('[data-ent-mes]') : null;
+      if (bMes){
+        var novo = entSomaMes(entCalMes, +bMes.getAttribute('data-ent-mes'));
+        if (novo <= todayISO().slice(0,7)){ entCalMes = novo; window.renderEntCal(); }
+        return;
+      }
+      var bDia = t && t.closest ? t.closest('[data-ent-dia]') : null;
+      if (bDia && !bDia.disabled){
+        var dia = bDia.getAttribute('data-ent-dia');
+        var temManha = !!findPlano(dia, 'manha'), temTarde = !!findPlano(dia, 'tarde');
+        supForm = { data: dia };
+        planoForm = { data: dia, periodo: (temManha && !temTarde) ? 'tarde' : 'manha' };
+        entCalMes = dia.slice(0,7);
+        paint();
+      }
+    });
+
     // ---- Suplementos ----
     var formSup = document.getElementById('form-sup');
     if (formSup) {
@@ -3272,7 +3383,7 @@ window.initFinanceiro = async function initFinanceiro(){
     if (window.initSaldoOnline) window.initSaldoOnline();
   }
 
-  window.setMesSelecionado = function(ym){ mesSelecionado = ym; paint(); };
+  window.setMesSelecionado = function(ym){ mesSelecionado = ym; entCalMes = ym; paint(); };
 
   paint();
 };
