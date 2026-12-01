@@ -309,7 +309,7 @@
   /* Visão do mês ao lado dos formulários de lançamento */
   #app .ent-layout { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
   #app .ent-col-form { flex:1 1 420px; min-width:300px; max-width:640px; }
-  #app .ent-col-cal { flex:1 1 290px; min-width:270px; max-width:360px; position:sticky; top:12px; }
+  #app .ent-col-cal { flex:1 1 290px; min-width:270px; max-width:360px; }
   #app .ent-cal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:14px; }
   #app .ent-cal-head b::first-letter { text-transform:uppercase; }
   #app .ent-cal-nav { display:flex; gap:4px; }
@@ -2746,27 +2746,32 @@ window.initFinanceiro = async function initFinanceiro(){
     return html;
   }
 
-  // ---- Visão do mês: dias já lançados (Suplementos 1/dia; Planos 2/dia, 1 no sábado) ----
-  var entCalMes = todayISO().slice(0,7);
+  // ---- Visão do mês, um calendário para cada cartão ----
+  // Suplementos: verde = 1 lançamento no dia.  Planos: verde = manhã + tarde (sábado: 1 só).
+  var entCalMes = { sup: todayISO().slice(0,7), plano: todayISO().slice(0,7) };
   var ENT_MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   function entSomaMes(ym, delta){
     var q = ym.split('-');
     var d = new Date(+q[0], +q[1] - 1 + delta, 1);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
-  function entCalHtml(){
-    var ym = entCalMes;
+  function entCalHtml(tipo){
+    var ym = entCalMes[tipo];
     if (typeof confCarregarFeriados === 'function') confCarregarFeriados(ym);
     var fer = {};
     ((typeof CONF_FERIADOS !== 'undefined' && CONF_FERIADOS[ym]) || []).forEach(function(f){ fer[f.data] = f.nome; });
     var sup = {}, pla = {};
-    (STATE.suplementos || []).forEach(function(e){ if (e.data && String(e.data).slice(0,7) === ym) sup[e.data] = (sup[e.data] || 0) + 1; });
-    (STATE.planos || []).forEach(function(e){
-      if (!e.data || String(e.data).slice(0,7) !== ym) return;
-      var o = pla[e.data] = pla[e.data] || { manha:0, tarde:0, total:0 };
-      if (e.periodo === 'manha') o.manha++; else if (e.periodo === 'tarde') o.tarde++;
-      o.total++;
-    });
+    if (tipo === 'sup'){
+      (STATE.suplementos || []).forEach(function(e){ if (e.data && String(e.data).slice(0,7) === ym) sup[e.data] = (sup[e.data] || 0) + 1; });
+    } else {
+      (STATE.planos || []).forEach(function(e){
+        if (!e.data || String(e.data).slice(0,7) !== ym) return;
+        var o = pla[e.data] = pla[e.data] || { manha:0, tarde:0, total:0 };
+        if (e.periodo === 'manha') o.manha++; else if (e.periodo === 'tarde') o.tarde++;
+        o.total++;
+      });
+    }
+    var sel = tipo === 'sup' ? supForm.data : planoForm.data;
     var q = ym.split('-'), ano = +q[0], mes = +q[1];
     var primeiro = new Date(ano, mes - 1, 1).getDay();
     var diasNoMes = new Date(ano, mes, 0).getDate();
@@ -2781,38 +2786,45 @@ window.initFinanceiro = async function initFinanceiro(){
     for (var d = 1; d <= diasNoMes; d++){
       var iso = ym + '-' + String(d).padStart(2, '0');
       var dow = new Date(iso + 'T00:00:00').getDay();
-      var s1 = sup[iso] || 0;
-      var p = pla[iso] || { manha:0, tarde:0, total:0 };
-      var status, dica;
       var dispensa = dow === 0 ? 'Domingo' : (fer[iso] ? 'Feriado: ' + fer[iso] : '');
-      var supOk = s1 === 1;
-      var plOk = dow === 6 ? p.total === 1 : (p.manha === 1 && p.tarde === 1);
-      var txtSup = 'Suplementos: ' + (s1 === 0 ? 'faltando' : (s1 === 1 ? 'ok' : s1 + ' lançamentos'));
-      var txtPla = dow === 6 ? 'Planos: ' + (p.total === 0 ? 'faltando' : (p.total === 1 ? 'ok' : p.total + ' lançamentos'))
-        : 'Planos manhã: ' + (p.manha === 0 ? 'faltando' : (p.manha === 1 ? 'ok' : p.manha + ' lançamentos')) + ' · tarde: ' + (p.tarde === 0 ? 'faltando' : (p.tarde === 1 ? 'ok' : p.tarde + ' lançamentos'));
+      var ok, vazio, txt;
+      if (tipo === 'sup'){
+        var s1 = sup[iso] || 0;
+        ok = s1 === 1; vazio = s1 === 0;
+        txt = 'Suplementos: ' + (s1 === 0 ? 'faltando' : (s1 === 1 ? 'lançado' : s1 + ' lançamentos (duplicado)'));
+      } else {
+        var p = pla[iso] || { manha:0, tarde:0, total:0 };
+        ok = dow === 6 ? p.total === 1 : (p.manha === 1 && p.tarde === 1);
+        vazio = p.total === 0;
+        var tx = function(c){ return c === 0 ? 'faltando' : (c === 1 ? 'lançado' : c + ' lançamentos (duplicado)'); };
+        txt = dow === 6 ? 'Planos: ' + tx(p.total) : 'Planos — manhã: ' + tx(p.manha) + ' · tarde: ' + tx(p.tarde);
+      }
+      var status, dica;
       if (dispensa){ status = 'dispensa'; dica = dispensa; }
-      else if (supOk && plOk){ status = 'completo'; dica = 'Dia completo — ' + txtSup + ' · ' + txtPla; if (iso <= hoje){ completos++; cobrados++; } }
-      else if (s1 === 0 && p.total === 0){ status = iso === hoje ? 'vazio' : (iso < hoje ? 'falta' : 'vazio'); dica = iso > hoje ? '' : 'Sem lançamento — ' + txtSup + ' · ' + txtPla; if (iso < hoje) cobrados++; }
-      else { status = 'parcial'; dica = txtSup + ' · ' + txtPla; if (iso < hoje) cobrados++; }
-      var cls = 'ent-dia ' + status + (iso === hoje ? ' hoje' : '') + (iso === supForm.data ? ' sel' : '');
+      else if (ok){ status = 'completo'; dica = txt; if (iso <= hoje){ completos++; cobrados++; } }
+      else if (vazio){ status = iso < hoje ? 'falta' : 'vazio'; dica = iso > hoje ? '' : txt; if (iso < hoje) cobrados++; }
+      else { status = 'parcial'; dica = txt; if (iso < hoje) cobrados++; }
+      var cls = 'ent-dia ' + status + (iso === hoje ? ' hoje' : '') + (iso === sel ? ' sel' : '');
       h += '<button type="button" class="' + cls + '" data-ent-dia="' + iso + '" title="' + escapeAttr(dica) + '"' + (iso > hoje ? ' disabled' : '') + '>' + d + '</button>';
     }
     h += '</div>';
-    h += '<div class="ent-cal-leg"><span><i class="ent-bola completo"></i>completo</span><span><i class="ent-bola parcial"></i>incompleto</span><span><i class="ent-bola falta"></i>sem lançamento</span><span><i class="ent-bola dispensa"></i>domingo / feriado</span></div>';
-    h += '<div class="cardsub" style="margin:8px 0 0">' + completos + ' de ' + cobrados + (cobrados === 1 ? ' dia completo' : ' dias completos') + ' neste mês. Completo = Suplementos 1 vez e Planos manhã + tarde (sábado: 1 só). Toque num dia para abrir os lançamentos dele nos formulários.</div></div>';
+    h += '<div class="ent-cal-leg"><span><i class="ent-bola completo"></i>completo</span><span><i class="ent-bola parcial"></i>' + (tipo === 'sup' ? 'duplicado' : 'só um período / duplicado') + '</span><span><i class="ent-bola falta"></i>sem lançamento</span><span><i class="ent-bola dispensa"></i>domingo / feriado</span></div>';
+    h += '<div class="cardsub" style="margin:8px 0 0">' + completos + ' de ' + cobrados + (cobrados === 1 ? ' dia completo' : ' dias completos') + ' neste mês. '
+      + (tipo === 'sup' ? 'Completo = 1 lançamento no dia.' : 'Completo = manhã + tarde (sábado: 1 só).')
+      + ' Toque num dia para abrir o lançamento dele no formulário.</div></div>';
     return h;
   }
   window.renderEntCal = function(){
-    var box = document.getElementById('ent-cal');
-    if (box) box.innerHTML = entCalHtml();
+    ['sup','plano'].forEach(function(tipo){
+      var box = document.getElementById('ent-cal-' + tipo);
+      if (box) box.innerHTML = entCalHtml(tipo);
+    });
   };
 
   function renderEntradasTab(state){
     return '<div class="section-divider">Lançamentos do dia</div>'
-      + '<div class="ent-layout"><div class="ent-col-form">'
-      + renderSuplementosTab(state, 'form')
-      + renderPlanosTab(state, 'form')
-      + '</div><div class="ent-col-cal" id="ent-cal">' + entCalHtml() + '</div></div>'
+      + '<div class="ent-layout"><div class="ent-col-form">' + renderSuplementosTab(state, 'form') + '</div><div class="ent-col-cal" id="ent-cal-sup">' + entCalHtml('sup') + '</div></div>'
+      + '<div class="ent-layout"><div class="ent-col-form">' + renderPlanosTab(state, 'form') + '</div><div class="ent-col-cal" id="ent-cal-plano">' + entCalHtml('plano') + '</div></div>'
       + '<div class="section-divider">Histórico do mês</div>'
       + renderSuplementosTab(state, 'lista')
       + renderPlanosTab(state, 'lista');
@@ -3182,24 +3194,30 @@ window.initFinanceiro = async function initFinanceiro(){
     var mesSelect = document.getElementById('mes-selecionado');
     if (mesSelect) mesSelect.addEventListener('change', function(){ mesSelecionado = mesSelect.value; paint(); });
 
-    var entCal = document.getElementById('ent-cal');
-    if (entCal) entCal.addEventListener('click', function(ev){
-      var t = ev.target;
-      var bMes = t && t.closest ? t.closest('[data-ent-mes]') : null;
-      if (bMes){
-        var novo = entSomaMes(entCalMes, +bMes.getAttribute('data-ent-mes'));
-        if (novo <= todayISO().slice(0,7)){ entCalMes = novo; window.renderEntCal(); }
-        return;
-      }
-      var bDia = t && t.closest ? t.closest('[data-ent-dia]') : null;
-      if (bDia && !bDia.disabled){
-        var dia = bDia.getAttribute('data-ent-dia');
-        var temManha = !!findPlano(dia, 'manha'), temTarde = !!findPlano(dia, 'tarde');
-        supForm = { data: dia };
-        planoForm = { data: dia, periodo: (temManha && !temTarde) ? 'tarde' : 'manha' };
-        entCalMes = dia.slice(0,7);
-        paint();
-      }
+    ['sup','plano'].forEach(function(tipo){
+      var entCal = document.getElementById('ent-cal-' + tipo);
+      if (!entCal) return;
+      entCal.addEventListener('click', function(ev){
+        var t = ev.target;
+        var bMes = t && t.closest ? t.closest('[data-ent-mes]') : null;
+        if (bMes){
+          var novo = entSomaMes(entCalMes[tipo], +bMes.getAttribute('data-ent-mes'));
+          if (novo <= todayISO().slice(0,7)){ entCalMes[tipo] = novo; window.renderEntCal(); }
+          return;
+        }
+        var bDia = t && t.closest ? t.closest('[data-ent-dia]') : null;
+        if (bDia && !bDia.disabled){
+          var dia = bDia.getAttribute('data-ent-dia');
+          if (tipo === 'sup'){
+            supForm = { data: dia };
+          } else {
+            var temManha = !!findPlano(dia, 'manha'), temTarde = !!findPlano(dia, 'tarde');
+            planoForm = { data: dia, periodo: (temManha && !temTarde) ? 'tarde' : 'manha' };
+          }
+          entCalMes[tipo] = dia.slice(0,7);
+          paint();
+        }
+      });
     });
 
     // ---- Suplementos ----
@@ -3460,7 +3478,7 @@ window.initFinanceiro = async function initFinanceiro(){
     if (window.initSaldoOnline) window.initSaldoOnline();
   }
 
-  window.setMesSelecionado = function(ym){ mesSelecionado = ym; entCalMes = ym; paint(); };
+  window.setMesSelecionado = function(ym){ mesSelecionado = ym; entCalMes = { sup: ym, plano: ym }; paint(); };
 
   paint();
 };
