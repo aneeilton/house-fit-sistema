@@ -4649,15 +4649,22 @@ window.initGerencial = async function initGerencial(){
   }
   function pct(v){ return v == null ? '—' : (v*100).toLocaleString('pt-BR',{maximumFractionDigits:1}) + '%'; }
   // Máscara de moeda pros campos editáveis: digita só números, formata como R$ 1.150,20.
-  function maskBRL(v){
-    var digitos = String(v == null ? '' : v).replace(/\D/g, '');
-    if (!digitos) return '';
+  // Campos que aceitam negativo (allowNeg) deixam digitar "-" para virar negativo; digitar "-" de novo volta a positivo.
+  function ehNegativo(txt){ return (String(txt).match(/-/g) || []).length % 2 === 1; }
+  function maskBRL(v, allowNeg){
+    var txt = String(v == null ? '' : v);
+    var digitos = txt.replace(/\D/g, '');
+    var neg = !!allowNeg && ehNegativo(txt);
+    if (!digitos) return neg ? '-' : '';
     var num = parseInt(digitos, 10) / 100;
-    return 'R$ ' + num.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+    return (neg ? '-' : '') + 'R$ ' + num.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
   }
   function parseBRL(v){
-    var digitos = String(v == null ? '' : v).replace(/\D/g, '');
-    return digitos ? parseInt(digitos, 10) / 100 : 0;
+    var txt = String(v == null ? '' : v);
+    var digitos = txt.replace(/\D/g, '');
+    if (!digitos) return 0;
+    var num = parseInt(digitos, 10) / 100;
+    return ehNegativo(txt) ? -num : num;
   }
 
   var mesesDisponiveis = [];
@@ -4697,13 +4704,18 @@ window.initGerencial = async function initGerencial(){
     return o;
   }
 
+  // Saldo final (em conta) do mês anterior, já calculado — usado para preencher e para sugerir no card Saldo Suplemento.
+  var saldoAnterior = null;
+
   async function carregarMes(ym){
     var r = await sb.from('gerencial_mensal').select('*').eq('mes', ym).maybeSingle();
+    var mesAnt = mesAnterior(ym);
+    var rAnt = await sb.from('gerencial_mensal').select('*').eq('mes', mesAnt).maybeSingle();
+    saldoAnterior = rAnt.data ? { mes: mesAnt, valor: Math.round(calc(rAnt.data, mesAnt).saldo_em_conta * 100) / 100 } : null;
     if (r.data) return r.data;
     // sem lançamento nesse mês: começa vazio, mas puxa o saldo final do mês anterior
     var novo = vazio();
-    var rAnt = await sb.from('gerencial_mensal').select('*').eq('mes', mesAnterior(ym)).maybeSingle();
-    if (rAnt.data) novo.saldo_mes_passado = calc(rAnt.data).saldo_em_conta;
+    if (saldoAnterior) novo.saldo_mes_passado = saldoAnterior.valor;
     return novo;
   }
 
@@ -4772,7 +4784,7 @@ window.initGerencial = async function initGerencial(){
         + '<input class="mod-campo mod-campo-numero" type="text" inputmode="numeric" id="' + id + '" value="' + valNum + '" placeholder="0"></div>';
     }
     return '<div class="field"><label style="display:block;font-size:12px;color:var(--muted);margin:8px 0 4px">' + label + '</label>'
-      + '<input class="mod-campo" type="text" inputmode="decimal" id="' + id + '" value="' + (valor || valor===0 ? brl(valor) : '') + '" placeholder="R$ 0,00"></div>';
+      + '<input class="mod-campo" type="text" inputmode="decimal" id="' + id + '"' + (opts.negativo ? ' data-neg="1"' : '') + ' value="' + (valor || valor===0 ? brl(valor) : '') + '" placeholder="R$ 0,00"></div>';
   }
 
   function render(){
@@ -4818,7 +4830,11 @@ window.initGerencial = async function initGerencial(){
 
     h += '<div class="card"><h3>Saldo Suplemento</h3>';
     h += '<div class="cardsub">A partir daqui é caixa, não venda — a entrada é o que foi realmente recebido no Lançamento diário, inclusive parcelas de meses anteriores.</div>';
-    h += campo('ger-saldopass', 'Saldo mês passado (carregado do mês anterior — pode ajustar)', dados.saldo_mes_passado);
+    h += campo('ger-saldopass', 'Saldo mês passado (carregado do mês anterior — pode ajustar)', dados.saldo_mes_passado, { negativo: true });
+    h += '<div class="mod-linha" style="margin:4px 0 6px;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="mod-mini" id="ger-sinal-saldo" style="border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:13px">± trocar sinal</button><span class="mod-msg">Para valor negativo, digite "-" ou use este botão.</span></div>';
+    if (saldoAnterior && Math.abs(n(dados.saldo_mes_passado) - saldoAnterior.valor) >= 0.01){
+      h += '<div class="mod-aviso alerta">Saldo final de ' + mesLabel(saldoAnterior.mes) + ' (calculado): <b>' + brl(saldoAnterior.valor) + '</b> <button type="button" class="btn-dash" id="ger-usar-saldo" style="padding:6px 12px;font-size:13px;margin-left:8px">usar este valor</button></div>';
+    }
     h += '<div class="mod-item"><span class="txt">Entrada desse mês (caixa real)</span><span class="mod-tag">' + brl(c.entradaReal) + '</span></div>';
     h += campo('ger-compras', 'Compras desse mês', dados.compras_mes);
     h += '<div class="mod-item"><span class="txt">Saída — compras desse mês</span><span class="mod-tag grave">-' + brl(n(dados.compras_mes)) + '</span></div>';
@@ -4908,8 +4924,19 @@ window.initGerencial = async function initGerencial(){
 
     box.querySelectorAll('.mod-campo[inputmode="decimal"]').forEach(function(el){
       el.addEventListener('input', function(){
-        el.value = maskBRL(el.value);
+        el.value = maskBRL(el.value, el.hasAttribute('data-neg'));
       });
+    });
+    var btnUsarSaldo = document.getElementById('ger-usar-saldo');
+    if (btnUsarSaldo) btnUsarSaldo.addEventListener('click', function(){
+      dados.saldo_mes_passado = saldoAnterior.valor;
+      render();
+    });
+    var btnSinalSaldo = document.getElementById('ger-sinal-saldo');
+    if (btnSinalSaldo) btnSinalSaldo.addEventListener('click', function(){
+      var atual = parseBRL((document.getElementById('ger-saldopass') || {}).value);
+      dados.saldo_mes_passado = atual === 0 ? 0 : -atual;
+      render();
     });
     box.querySelectorAll('.mod-campo-numero').forEach(function(el){
       el.addEventListener('input', function(){
