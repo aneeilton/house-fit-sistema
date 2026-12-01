@@ -5124,7 +5124,7 @@ window.initEscala = async function initEscala(){
     });
 
     box.querySelectorAll('[data-fer-horario]').forEach(function(el){
-      el.addEventListener('change', function(){ dadosMes.feriados[+el.dataset.ferHorario].horario = el.value; });
+      el.addEventListener('change', function(){ dadosMes.feriados[+el.dataset.ferHorario].horario = el.value; render(); });
     });
     box.querySelectorAll('[data-fer-trabalha]').forEach(function(el){
       el.addEventListener('change', function(){
@@ -5135,16 +5135,16 @@ window.initEscala = async function initEscala(){
       });
     });
     box.querySelectorAll('[data-fer-trabalha2]').forEach(function(el){
-      el.addEventListener('change', function(){ dadosMes.feriados[+el.dataset.ferTrabalha2].trabalha2 = el.value; });
+      el.addEventListener('change', function(){ dadosMes.feriados[+el.dataset.ferTrabalha2].trabalha2 = el.value; render(); });
     });
     box.querySelectorAll('[data-fer-remover]').forEach(function(el){
       el.addEventListener('click', function(){ dadosMes.feriados.splice(+el.dataset.ferRemover, 1); render(); });
     });
     box.querySelectorAll('[data-sab-recepcao]').forEach(function(el){
-      el.addEventListener('change', function(){ dadosMes.sabados[+el.dataset.sabRecepcao].recepcao = el.value; });
+      el.addEventListener('change', function(){ dadosMes.sabados[+el.dataset.sabRecepcao].recepcao = el.value; render(); });
     });
     box.querySelectorAll('[data-sab-salao]').forEach(function(el){
-      el.addEventListener('change', function(){ dadosMes.sabados[+el.dataset.sabSalao].salao = el.value; });
+      el.addEventListener('change', function(){ dadosMes.sabados[+el.dataset.sabSalao].salao = el.value; render(); });
     });
 
     var btnAdd = document.getElementById('esc-fer-add');
