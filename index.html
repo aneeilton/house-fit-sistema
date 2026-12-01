@@ -621,6 +621,13 @@
   #conferencia-lancamentos .conf-falta { color: var(--critical); font-weight: 600; }
   #conferencia-lancamentos .conf-neutro { color: var(--muted); }
   #conferencia-lancamentos .conf-resumo { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0 10px; }
+  /* Confronto: divisão dos sócios x saldo online */
+  #confronto-socios table.datatable { font-size: 12.5px; }
+  #confronto-socios .cs-bloco { margin-bottom: 14px; }
+  #confronto-socios .cs-tit { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 6px; }
+  #confronto-socios .cs-ok { color: var(--good); font-weight: 700; }
+  #confronto-socios .cs-dif { color: var(--critical); font-weight: 700; }
+  #confronto-socios tr.cs-total td { font-weight: 700; background: var(--page); }
   #conciliacao-historico.hist-3ultimas .scroll-table { max-height: 168px; }
   #conciliacao-historico table.datatable { font-size: 11px; }
   #conciliacao-historico table.datatable th,
@@ -795,6 +802,13 @@
         <h3>Conferência dos lançamentos do mês</h3>
         <div class="cardsub">Confere se todos os dias de trabalho têm lançamento: Suplementos = 1 por dia; Planos = 2 por dia (manhã e tarde), e 1 só aos sábados. Domingos e feriados não entram. Segue o mês escolhido no topo.</div>
         <div id="conferencia-lancamentos"></div>
+      </div>
+
+      <!-- 2c — Divisão dos sócios (Gerencial) x saldo online -->
+      <div class="card">
+        <h3>Divisão dos sócios × saldo online</h3>
+        <div class="cardsub">Confronta o que o Resultado — Gerencial manda dividir entre os sócios (75% Ramon / 25% Anai) com o valor que está nas contas (Saldo online, no card lá em cima). Usa o mês escolhido no topo e os valores já salvos no Gerencial.</div>
+        <div id="confronto-socios"></div>
       </div>
 
       <!-- 3 — Conciliação bancária por dia -->
@@ -2052,6 +2066,7 @@ window.renderConciliacaoDias = function renderConciliacaoDias() {
   document.getElementById('tabela-conciliacao').innerHTML =
     `<thead><tr><th>Data</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Estornos</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody>`;
   if (window.renderConferenciaLancamentos) window.renderConferenciaLancamentos();
+  if (window.renderConfrontoSocios) window.renderConfrontoSocios();
 };
 renderConciliacaoDias();
 
@@ -2201,6 +2216,68 @@ window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
   box.innerHTML = h;
   var bt = document.getElementById('conf-toggle');
   if (bt) bt.addEventListener('click', function(){ CONF_MOSTRAR_TODOS = !CONF_MOSTRAR_TODOS; window.renderConferenciaLancamentos(); });
+};
+
+// ================= CONFRONTO: DIVISÃO DOS SÓCIOS x SALDO ONLINE =================
+// Compara o que o Gerencial manda dividir entre os sócios (Ramon + Anai, card "Geral — divisão da sociedade")
+// com o saldo online das contas (Dinheiro + C6 + Infinity). Mostra duas leituras:
+//   1) só a divisão dos sócios;  2) divisão dos sócios + "Saldo em conta" de Suplementos.
+window.renderConfrontoSocios = function renderConfrontoSocios(){
+  var box = document.getElementById('confronto-socios');
+  if (!box) return;
+  var ym = window.mesGlobal || todayISOTop().slice(0,7);
+  var g = (window.gerencialPorMesCompleto || {})[ym];
+  var on = computeOnlineTop(ym);
+  var rs = function(v){ return fmtBRL(Math.round((Number(v) || 0) * 100) / 100); };
+  var h = '';
+
+  if (!g){
+    h += '<div class="mod-aviso alerta">O Gerencial de ' + ym.slice(5,7) + '/' + ym.slice(0,4) + ' ainda não foi salvo (ou ainda está carregando). Abra Resultado — Gerencial, preencha o mês e clique em "Salvar mês" para conferir aqui.</div>';
+    box.innerHTML = h;
+    return;
+  }
+  if (on.semDado){
+    h += '<div class="mod-aviso alerta">Não há saldo online salvo para este mês. Informe o saldo no card "Saldo online das contas" (com este mês selecionado) e salve.</div>';
+    box.innerHTML = h;
+    return;
+  }
+
+  var ramon = Number(g.geral_ramon) || 0, anai = Number(g.geral_anai) || 0;
+  var socios = Math.round((ramon + anai) * 100) / 100;
+  ramon = Math.round(ramon * 100) / 100; anai = Math.round((socios - ramon) * 100) / 100;   // mostra Ramon + Anai fechando com o total, sem centavo de sobra
+  var saldoSup = Number(g.suplementos && g.suplementos.saldo_em_conta) || 0;
+  var online = Math.round(on.total * 100) / 100;
+
+  function linhaComp(rotulo, esperado){
+    var dif = Math.round((online - esperado) * 100) / 100;
+    var bate = Math.abs(dif) < 1;
+    var sit = bate ? '<span class="cs-ok">Confere</span>'
+      : '<span class="cs-dif">Diferença de ' + rs(Math.abs(dif)) + ' (online ' + (dif > 0 ? 'maior' : 'menor') + ')</span>';
+    return '<tr><td>' + rotulo + '</td><td class="num">' + rs(esperado) + '</td><td class="num">' + rs(online) + '</td><td class="num">' + rs(dif) + '</td><td>' + sit + '</td></tr>';
+  }
+
+  h += '<div class="cs-bloco"><div class="cs-tit">Gerencial (salvo)</div><table class="datatable"><tbody>'
+    + '<tr><td>75% Ramon</td><td class="num">' + rs(ramon) + '</td></tr>'
+    + '<tr><td>25% Anai</td><td class="num">' + rs(anai) + '</td></tr>'
+    + '<tr class="cs-total"><td>Divisão dos sócios (Ramon + Anai)</td><td class="num">' + rs(socios) + '</td></tr>'
+    + '<tr><td>Saldo em conta — Suplementos</td><td class="num">' + rs(saldoSup) + '</td></tr>'
+    + '</tbody></table></div>';
+
+  h += '<div class="cs-bloco"><div class="cs-tit">Saldo online das contas' + (on.historico ? ' (salvo para este mês)' : ' (atual)') + '</div><table class="datatable"><tbody>'
+    + '<tr><td>Dinheiro</td><td class="num">' + rs(on.Dinheiro) + '</td></tr>'
+    + '<tr><td>C6</td><td class="num">' + rs(on.C6) + '</td></tr>'
+    + '<tr><td>Infinity</td><td class="num">' + rs(on.Infinity) + '</td></tr>'
+    + '<tr class="cs-total"><td>Total em conta</td><td class="num">' + rs(online) + '</td></tr>'
+    + '</tbody></table></div>';
+
+  h += '<div class="cs-bloco"><div class="cs-tit">Confronto</div><div class="scroll-table"><table class="datatable"><thead><tr><th>Comparação</th><th class="num">Esperado</th><th class="num">Em conta</th><th class="num">Diferença</th><th>Situação</th></tr></thead><tbody>'
+    + linhaComp('1) Divisão dos sócios', socios)
+    + linhaComp('2) Divisão dos sócios + Saldo em conta de Suplementos', socios + saldoSup)
+    + '</tbody></table></div></div>';
+
+  h += '<div class="mod-aviso">Diferença = valor em conta menos o valor esperado. Considera "confere" até R$ 1,00 de diferença. Atualize o saldo online e salve o mês no Gerencial antes de conferir.'
+    + (on.historico ? '' : ' O saldo online do mês corrente é o saldo atual das contas.') + '</div>';
+  box.innerHTML = h;
 };
 
 // ================= ANUAL (divisão de lucros da sociedade) =================
