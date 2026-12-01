@@ -340,6 +340,15 @@
   .mod-item input[type=checkbox] { margin-top:3px; width:18px; height:18px; flex:none; }
   .mod-item.feito span.txt { text-decoration:line-through; color: var(--muted); }
   .mod-setor { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color: var(--muted); margin:14px 0 6px; }
+  .viz-root .cp-grupo { border: 1px solid var(--grid); border-radius: 10px; margin: 18px 0 0; overflow: hidden; background: var(--surface-1); }
+  .viz-root .cp-grupo-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 11px 14px; background: var(--surface-2); border-left: 5px solid var(--series-1); border-bottom: 1px solid var(--grid); }
+  .viz-root .cp-grupo-nome { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-primary); }
+  .viz-root .cp-grupo-tot { font-size: 13px; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
+  .viz-root .cp-grupo-corpo { padding: 2px 14px 12px; }
+  .viz-root .pl-linha { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 8px 0; border-top: 1px solid var(--grid); }
+  .viz-root .pl-linha:first-child { border-top: 0; }
+  .viz-root .pl-nome { flex: 1; min-width: 0; font-size: 13px; }
+  .viz-root .pl-linha input.pl-val { width: 150px; max-width: 45%; text-align: right; font-variant-numeric: tabular-nums; }
   .mod-tag { font-size:11px; padding:2px 7px; border-radius:6px; background:rgba(255,110,1,.14); color:#C2410C; margin-left:auto; flex:none; white-space:nowrap; }
   .mod-tag.ok { background:rgba(16,122,87,.14); color:#0F7A57; }
   .mod-tag.grave { background:rgba(190,32,32,.14); color:#BE2020; }
@@ -676,6 +685,7 @@
       <button class="tab" data-view="conciliacao">Conciliação</button>
       <button class="tab" data-view="anual">Anual</button>
       <button class="tab" data-view="contaspagar">Contas a Pagar</button>
+      <button class="tab" data-view="planejado">Projetado</button>
       <button class="tab" data-view="checklist">Checklist</button>
       <button class="tab" data-view="equipe">Equipe</button>
       <button class="tab" data-view="validade">Validade</button>
@@ -701,6 +711,9 @@
         <div class="scroll-table"><table class="datatable" id="tabela-anual-resumo"></table></div>
       </div>
     </div>
+
+    <!-- VALORES PROJETADOS (contas a pagar) -->
+    <div class="view" id="view-planejado"><div id="mod-planejado"></div></div>
 
     <!-- CONTAS A PAGAR -->
     <div class="view" id="view-contaspagar">
@@ -1041,6 +1054,27 @@ function buildGrupoItensTop(baseItens, despesasDoGrupo){
   return itens;
 }
 
+// ---- Valores projetados editáveis (aba "Projetado"), guardados na tabela contas_pagar_planejado.
+// Cada linha vale a partir do mês (competencia) em que foi salva; um mês usa a linha mais recente <= ele.
+// Sem linha nenhuma, vale o valor padrão que está no código (EXTERNAL.contas_pagar).
+var CP_PLAN_ROWS = [];
+window.__cpPlanErro = '';
+function cpRound2(v){ return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
+function cpEsc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// diferença entre o total do grupo e a soma dos seus itens (despesas do grupo sem item próprio)
+function cpRestoBase(g){
+  var soma = (g.itens || []).reduce(function(a,it){ return a + (Number(it.planejado) || 0); }, 0);
+  var r = cpRound2((Number(g.planejado) || 0) - soma);
+  return Math.abs(r) < 0.005 ? 0 : r;
+}
+function cpPlanejadoEfetivo(ym, grupo, item, padrao){
+  var melhor = null;
+  CP_PLAN_ROWS.forEach(function(r){
+    if (r.grupo === grupo && r.item === item && r.competencia <= ym && (!melhor || r.competencia > melhor.competencia)) melhor = r;
+  });
+  return melhor ? Number(melhor.valor) : padrao;
+}
+
 function buildContasPagar(ym){
   var base = EXTERNAL.contas_pagar;
   var despesasMes = LANCAMENTOS.despesas.filter(function(e){ return e.data && e.data.slice(0,7)===ym; });
@@ -1055,8 +1089,13 @@ function buildContasPagar(ym){
   });
   var grupos = base.grupos.map(function(g){
     var itens = buildGrupoItensTop(g.itens, despesasPorGrupo[g.nome]);
+    var planejadoItens = 0;
+    itens.forEach(function(it){
+      if (it.planejado != null){ it.planejado = cpPlanejadoEfetivo(ym, g.nome, it.nome, it.planejado); planejadoItens += it.planejado; }
+    });
+    var resto = cpPlanejadoEfetivo(ym, g.nome, '', cpRestoBase(g));
     var realizado = itens.reduce(function(a,it){ return a + (it.realizado||0); }, 0);
-    return { nome: g.nome, planejado: g.planejado, realizado: realizado, itens: itens };
+    return { nome: g.nome, planejado: cpRound2(planejadoItens + resto), realizado: realizado, itens: itens };
   });
   extrasOrdem.forEach(function(nome){
     var itens = buildGrupoItensTop([], despesasPorGrupo[nome]);
@@ -1064,8 +1103,101 @@ function buildContasPagar(ym){
     grupos.push({ nome: nome, planejado: 0, realizado: realizado, itens: itens });
   });
   var totalRealizado = grupos.reduce(function(a,g){ return a + g.realizado; }, 0);
-  return { mes: base.mes, grupos: grupos, total: { planejado: base.total.planejado, realizado: totalRealizado } };
+  var totalPlanejado = grupos.reduce(function(a,g){ return a + g.planejado; }, 0);
+  return { mes: base.mes, grupos: grupos, total: { planejado: cpRound2(totalPlanejado), realizado: totalRealizado } };
 }
+
+window.initPlanejadoCP = async function(){
+  window.__cpPlanErro = '';
+  try{
+    var r = await window.sb.from('contas_pagar_planejado').select('*');
+    if (r.error) throw r.error;
+    CP_PLAN_ROWS = (r.data || []).map(function(x){ return { competencia: x.competencia, grupo: x.grupo, item: x.item || '', valor: Number(x.valor) || 0 }; });
+  }catch(e){
+    CP_PLAN_ROWS = [];
+    window.__cpPlanErro = (e && (e.message || e.code)) || 'erro desconhecido';
+    console.error('Valores projetados (usando os valores padrão):', e);
+  }
+};
+
+window.renderPlanejadoCP = function(){
+  var box = document.getElementById('mod-planejado');
+  if (!box) return;
+  var ym = window.mesGlobal || todayISOTop().slice(0,7);
+  var base = EXTERNAL.contas_pagar;
+  var totalMes = buildContasPagar(ym).total.planejado;
+  var h = '<div class="mod-bar"><span id="msg-planejado" class="mod-msg"></span></div>';
+  h += '<div class="card"><h3>Valores projetados — Contas a pagar</h3>';
+  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite o valor projetado de cada item e toque em "Salvar". O novo valor vale <b>a partir deste mês</b>; os meses anteriores não mudam. Ele aparece na coluna "Planejado" de Caixa &gt; Contas.</div>';
+  if (window.__cpPlanErro){
+    h += '<div class="mod-aviso alerta">Não consegui carregar os ajustes do banco (' + cpEsc(window.__cpPlanErro) + '). Rode a migração 012 no Supabase; enquanto isso valem os valores padrão e não é possível salvar.</div>';
+  }
+  h += '<div class="mod-item"><span class="txt"><b>Total projetado do mês</b></span><span class="mod-tag">' + cpEsc(fmtBRL(totalMes)) + '</span></div>';
+  base.grupos.forEach(function(g, gi){
+    var itens = g.itens || [];
+    var soma = 0, linhas = '';
+    itens.forEach(function(it, ii){
+      var atual = cpPlanejadoEfetivo(ym, g.nome, it.nome, it.planejado);
+      soma += atual;
+      linhas += '<div class="pl-linha"><span class="pl-nome">' + cpEsc(it.nome) + (Math.abs(atual - it.planejado) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(it.planejado)) + '</span>' : '') + '</span>';
+      linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-i="' + ii + '" value="' + cpEsc(moneyValueToDisplayTop(atual)) + '"></div>';
+    });
+    var restoPadrao = cpRestoBase(g);
+    var restoAtual = cpPlanejadoEfetivo(ym, g.nome, '', restoPadrao);
+    soma += restoAtual;
+    linhas += '<div class="pl-linha"><span class="pl-nome">' + (itens.length ? 'Outros do grupo (sem item específico)' : 'Valor do grupo') + (Math.abs(restoAtual - restoPadrao) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(restoPadrao)) + '</span>' : '') + '</span>';
+    linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-i="resto" value="' + cpEsc(moneyValueToDisplayTop(restoAtual)) + '"></div>';
+    h += '<div class="cp-grupo"><div class="cp-grupo-head"><span class="cp-grupo-nome">' + cpEsc(g.nome) + '</span><span class="cp-grupo-tot">' + cpEsc(fmtBRL(cpRound2(soma))) + '</span></div><div class="cp-grupo-corpo">' + linhas + '</div></div>';
+  });
+  h += '<div class="mod-linha" style="margin:14px 0 4px"><button class="btn-dash" id="pl-salvar">Salvar valores de ' + cpEsc(mesLabelTop(ym)) + '</button></div>';
+  h += '</div>';
+  box.innerHTML = h;
+
+  if (!box.dataset.wired){
+    box.dataset.wired = '1';
+    box.addEventListener('input', function(e){ if (e.target && e.target.classList && e.target.classList.contains('pl-val')) onMoneyInputTop(e); });
+    box.addEventListener('click', async function(e){
+      var btn = e.target.closest ? e.target.closest('#pl-salvar') : null;
+      if (!btn) return;
+      var msg = document.getElementById('msg-planejado');
+      var mes = window.mesGlobal || todayISOTop().slice(0,7);
+      var novas = [];
+      EXTERNAL.contas_pagar.grupos.forEach(function(g, gi){
+        function conferir(sel, item, padrao){
+          var el = box.querySelector(sel);
+          if (!el) return;
+          var novo = displayToNumberTop(el.value);
+          var atual = cpPlanejadoEfetivo(mes, g.nome, item, padrao);
+          if (Math.abs(novo - atual) >= 0.005) novas.push({ competencia: mes, grupo: g.nome, item: item, valor: novo });
+        }
+        (g.itens || []).forEach(function(it, ii){ conferir('[data-pl-g="' + gi + '"][data-pl-i="' + ii + '"]', it.nome, it.planejado); });
+        conferir('[data-pl-g="' + gi + '"][data-pl-i="resto"]', '', cpRestoBase(g));
+      });
+      if (!novas.length){ if (msg) msg.textContent = 'Nenhum valor foi alterado.'; return; }
+      btn.disabled = true;
+      if (msg) msg.textContent = 'Salvando…';
+      var res = await window.sb.from('contas_pagar_planejado').upsert(novas, { onConflict: 'competencia,grupo,item' });
+      btn.disabled = false;
+      if (res.error){
+        var m = res.error.message || res.error.code || 'motivo desconhecido';
+        if (/contas_pagar_planejado|schema cache|does not exist/i.test(m)) m += ' — falta rodar a migração 012 no Supabase.';
+        if (msg) msg.textContent = 'Não consegui salvar: ' + m;
+        return;
+      }
+      novas.forEach(function(n){
+        var ex = CP_PLAN_ROWS.filter(function(r){ return r.competencia === n.competencia && r.grupo === n.grupo && r.item === n.item; })[0];
+        if (ex) ex.valor = n.valor; else CP_PLAN_ROWS.push({ competencia: n.competencia, grupo: n.grupo, item: n.item, valor: n.valor });
+      });
+      window.__cpPlanErro = '';
+      window.renderPlanejadoCP();
+      if (window.renderContasPagar) window.renderContasPagar();
+      if (window.repaintInicio) window.repaintInicio();
+      if (window.atualizarResumoFinanceiro) window.atualizarResumoFinanceiro();
+      var msg2 = document.getElementById('msg-planejado');
+      if (msg2) msg2.textContent = 'Salvo — ' + novas.length + (novas.length === 1 ? ' valor' : ' valores') + ' a partir de ' + mesLabelTop(mes) + '.';
+    });
+  }
+};
 
 function buildConciliacao(ym){
   var supMes = LANCAMENTOS.suplementos.filter(function(e){ return e.data && e.data.slice(0,7)===ym; });
@@ -4038,6 +4170,7 @@ window.initMenu = function initMenu(){
       if (window.renderDiaria) window.renderDiaria();
       if (window.carregarStatusContasPagar) await window.carregarStatusContasPagar(window.mesGlobal);
       if (window.renderContasPagar) window.renderContasPagar();
+      if (window.renderPlanejadoCP) window.renderPlanejadoCP();
       if (window.renderConciliacaoDias) window.renderConciliacaoDias();
       if (window.renderAnual) window.renderAnual();
       if (window.setMesGerencial) await window.setMesGerencial(window.mesGlobal);
@@ -4051,9 +4184,11 @@ window.initMenu = function initMenu(){
     mostrarApp();
     try{
       await window.initFinanceiro();
+      if (window.initPlanejadoCP) await window.initPlanejadoCP();
       await window.initSaldoOnline();
       if (window.renderDiaria) window.renderDiaria();
       if (window.renderContasPagar) window.renderContasPagar();
+      if (window.renderPlanejadoCP) window.renderPlanejadoCP();
       if (window.renderConciliacaoDias) window.renderConciliacaoDias();
       if (window.renderAnual) window.renderAnual();
       if (window.renderConciliacaoHistorico) window.renderConciliacaoHistorico();
@@ -5548,7 +5683,7 @@ window.initPreventivo = async function initPreventivo(){
 
     var AREAS = [
       { id:'hoje',      label:'Início',    views:['inicio'],                                  subs:[] },
-      { id:'caixa',     label:'Caixa',     views:['lancamento','conciliacao','contaspagar'],  subs:['Lançar','Conferir','Contas'] },
+      { id:'caixa',     label:'Caixa',     views:['lancamento','conciliacao','contaspagar','planejado'],  subs:['Lançar','Conferir','Contas','Projetado'] },
       { id:'operacao',  label:'Operação',  views:['checklist','validade','escala','documentacao','preventivo'], subs:['Checklist','Validade','Escala','Documentação','Preventivo'] },
       { id:'equipe',    label:'Equipe',    views:['equipe','satisfacao'],                     subs:['Equipe','Satisfação'] },
       { id:'resultado', label:'Resultado', views:['gerencial','anual'],                       subs:['Gerencial','Anual'] }
