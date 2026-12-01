@@ -343,12 +343,17 @@
   .viz-root .cp-grupo { border: 1px solid var(--grid); border-radius: 10px; margin: 18px 0 0; overflow: hidden; background: var(--surface-1); }
   .viz-root .cp-grupo-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 11px 14px; background: var(--surface-2); border-left: 5px solid var(--series-1); border-bottom: 1px solid var(--grid); }
   .viz-root .cp-grupo-nome { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-primary); }
+  .viz-root .cp-grupo-nome small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: 12px; margin-left: 8px; }
   .viz-root .cp-grupo-tot { font-size: 13px; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
   .viz-root .cp-grupo-corpo { padding: 2px 14px 12px; }
-  .viz-root .pl-linha { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 8px 0; border-top: 1px solid var(--grid); }
+  .viz-root .pl-linha { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding: 8px 0; border-top: 1px solid var(--grid); }
   .viz-root .pl-linha:first-child { border-top: 0; }
   .viz-root .pl-nome { flex: 1; min-width: 0; font-size: 13px; }
-  .viz-root .pl-linha input.pl-val { width: 150px; max-width: 45%; text-align: right; font-variant-numeric: tabular-nums; }
+  .viz-root .pl-linha input.pl-nome-in { flex: 1 1 150px; min-width: 0; }
+  .viz-root .pl-linha input.pl-val, .viz-root .pl-add input.pl-val { flex: 0 0 120px; width: 120px; text-align: right; font-variant-numeric: tabular-nums; }
+  .viz-root .pl-nota { flex: 1 1 100%; font-size: 11.5px; }
+  .viz-root .pl-add { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-top: 10px; margin-top: 4px; border-top: 1px dashed var(--grid); }
+  .viz-root .pl-add input.pl-nome-in { flex: 1 1 150px; min-width: 0; }
   .mod-tag { font-size:11px; padding:2px 7px; border-radius:6px; background:rgba(255,110,1,.14); color:#C2410C; margin-left:auto; flex:none; white-space:nowrap; }
   .mod-tag.ok { background:rgba(16,122,87,.14); color:#0F7A57; }
   .mod-tag.grave { background:rgba(190,32,32,.14); color:#BE2020; }
@@ -1030,7 +1035,7 @@ function nomesPlanejadosDoGrupoTop(categoria){
   if (!grupoNome) return [];
   var grupo = (EXTERNAL.contas_pagar.grupos || []).filter(function(g){ return g.nome === grupoNome; })[0];
   if (!grupo) return [];
-  return (grupo.itens || []).map(function(it){ return it.nome; }).filter(Boolean);
+  return cpItensEfetivos(todayISOTop().slice(0,7), grupo).map(function(it){ return it.nome; }).filter(Boolean);
 }
 
 function normDescTop(s){ return String(s||'').trim().toLowerCase().replace(/\s+/g,' '); }
@@ -1054,9 +1059,10 @@ function buildGrupoItensTop(baseItens, despesasDoGrupo){
   return itens;
 }
 
-// ---- Valores projetados editáveis (aba "Projetado"), guardados na tabela contas_pagar_planejado.
-// Cada linha vale a partir do mês (competencia) em que foi salva; um mês usa a linha mais recente <= ele.
-// Sem linha nenhuma, vale o valor padrão que está no código (EXTERNAL.contas_pagar).
+// ---- Itens e valores projetados editáveis (aba "Projetado"), guardados na tabela contas_pagar_planejado.
+// Cada linha é uma "foto" de um item (nome, valor, removido) que vale a partir do mês (competencia) em que foi
+// salva; um mês usa a linha mais recente <= ele. Sem linha, vale o que está no código (EXTERNAL.contas_pagar).
+// A chave do item (grupo + item) nunca muda: renomear só troca o "nome" mostrado, e meses anteriores não mudam.
 var CP_PLAN_ROWS = [];
 window.__cpPlanErro = '';
 function cpRound2(v){ return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
@@ -1067,12 +1073,47 @@ function cpRestoBase(g){
   var r = cpRound2((Number(g.planejado) || 0) - soma);
   return Math.abs(r) < 0.005 ? 0 : r;
 }
-function cpPlanejadoEfetivo(ym, grupo, item, padrao){
+function cpLinhaEfetiva(ym, grupo, item){
   var melhor = null;
   CP_PLAN_ROWS.forEach(function(r){
     if (r.grupo === grupo && r.item === item && r.competencia <= ym && (!melhor || r.competencia > melhor.competencia)) melhor = r;
   });
-  return melhor ? Number(melhor.valor) : padrao;
+  return melhor;
+}
+function cpPlanejadoEfetivo(ym, grupo, item, padrao){
+  var r = cpLinhaEfetiva(ym, grupo, item);
+  return r ? Number(r.valor) : padrao;
+}
+// itens que valem em um mês para um grupo: os do código (menos os removidos, com nome/valor ajustados) + os incluídos
+function cpItensEfetivos(ym, g){
+  var saida = [], chavesBase = {};
+  (g.itens || []).forEach(function(it){
+    chavesBase[it.nome] = true;
+    var r = cpLinhaEfetiva(ym, g.nome, it.nome);
+    if (r && r.removido) return;
+    saida.push({ chave: it.nome, nome: (r && r.nome) || it.nome, planejado: r ? Number(r.valor) : it.planejado, daBase: true, padrao: it.planejado, original: it.nome });
+  });
+  var desde = {}, ordem = [];
+  CP_PLAN_ROWS.forEach(function(r){
+    if (r.grupo !== g.nome || r.item === '' || chavesBase[r.item]) return;
+    if (desde[r.item] === undefined){ desde[r.item] = r.competencia; ordem.push(r.item); }
+    else if (r.competencia < desde[r.item]) desde[r.item] = r.competencia;
+  });
+  ordem.sort(function(x, y){ return desde[x] < desde[y] ? -1 : (desde[x] > desde[y] ? 1 : x.localeCompare(y)); });
+  ordem.forEach(function(chave){
+    var r = cpLinhaEfetiva(ym, g.nome, chave);
+    if (!r || r.removido) return;
+    saida.push({ chave: chave, nome: r.nome || chave, planejado: Number(r.valor) || 0, daBase: false, padrao: null, original: chave });
+  });
+  return saida;
+}
+// nome de cada item que vale no mês (todos os grupos), para não repetir nomes
+function cpTodosNomes(ym){
+  var lista = [];
+  EXTERNAL.contas_pagar.grupos.forEach(function(g){
+    cpItensEfetivos(ym, g).forEach(function(e){ lista.push({ nome: e.nome, grupo: g.nome, chave: e.chave }); });
+  });
+  return lista;
 }
 
 function buildContasPagar(ym){
@@ -1088,11 +1129,9 @@ function buildContasPagar(ym){
     if (!gruposConhecidos[grupoNome] && extrasOrdem.indexOf(grupoNome) === -1) extrasOrdem.push(grupoNome);
   });
   var grupos = base.grupos.map(function(g){
-    var itens = buildGrupoItensTop(g.itens, despesasPorGrupo[g.nome]);
-    var planejadoItens = 0;
-    itens.forEach(function(it){
-      if (it.planejado != null){ it.planejado = cpPlanejadoEfetivo(ym, g.nome, it.nome, it.planejado); planejadoItens += it.planejado; }
-    });
+    var efetivos = cpItensEfetivos(ym, g);
+    var itens = buildGrupoItensTop(efetivos.map(function(e){ return { nome: e.nome, planejado: e.planejado }; }), despesasPorGrupo[g.nome]);
+    var planejadoItens = efetivos.reduce(function(a, e){ return a + e.planejado; }, 0);
     var resto = cpPlanejadoEfetivo(ym, g.nome, '', cpRestoBase(g));
     var realizado = itens.reduce(function(a,it){ return a + (it.realizado||0); }, 0);
     return { nome: g.nome, planejado: cpRound2(planejadoItens + resto), realizado: realizado, itens: itens };
@@ -1112,13 +1151,51 @@ window.initPlanejadoCP = async function(){
   try{
     var r = await window.sb.from('contas_pagar_planejado').select('*');
     if (r.error) throw r.error;
-    CP_PLAN_ROWS = (r.data || []).map(function(x){ return { competencia: x.competencia, grupo: x.grupo, item: x.item || '', valor: Number(x.valor) || 0 }; });
+    CP_PLAN_ROWS = (r.data || []).map(function(x){ return { competencia: x.competencia, grupo: x.grupo, item: x.item || '', valor: Number(x.valor) || 0, nome: x.nome || null, removido: !!x.removido }; });
   }catch(e){
     CP_PLAN_ROWS = [];
     window.__cpPlanErro = (e && (e.message || e.code)) || 'erro desconhecido';
     console.error('Valores projetados (usando os valores padrão):', e);
   }
 };
+
+function cpGuardarLinhas(linhas){
+  linhas.forEach(function(n){
+    var ex = CP_PLAN_ROWS.filter(function(r){ return r.competencia === n.competencia && r.grupo === n.grupo && r.item === n.item; })[0];
+    if (ex){ ex.valor = n.valor; ex.nome = n.nome; ex.removido = n.removido; }
+    else CP_PLAN_ROWS.push({ competencia: n.competencia, grupo: n.grupo, item: n.item, valor: n.valor, nome: n.nome, removido: n.removido });
+  });
+}
+function cpMsgErro(res){
+  var m = res.error.message || res.error.code || 'motivo desconhecido';
+  if (/contas_pagar_planejado|schema cache|does not exist|removido|nome/i.test(m)) m += ' — falta rodar a migração 013 no Supabase.';
+  return m;
+}
+// quando um item é renomeado, o dia de vencimento e a situação (aberto/agendado/pago) acompanham o novo nome
+async function cpAplicarRenomes(renomes, mes){
+  var avisos = [];
+  for (var i = 0; i < renomes.length; i++){
+    var r = renomes[i];
+    var mapa = window.vencimentosPorItem = window.vencimentosPorItem || {};
+    if (mapa[r.velho] != null && mapa[r.novo] == null){
+      var rv = await window.sb.from('contas_pagar_vencimentos').upsert({ item_nome: r.novo, dia_vencimento: mapa[r.velho] });
+      if (rv.error) avisos.push('vencimento de "' + r.novo + '"'); else mapa[r.novo] = mapa[r.velho];
+    }
+    var rs = await window.sb.from('contas_pagar_status').update({ item_nome: r.novo }).eq('item_nome', r.velho).gte('competencia', mes);
+    if (rs.error) avisos.push('situação de "' + r.novo + '"');
+    else {
+      var st = window.statusContasPagarPorMes || {};
+      Object.keys(st).forEach(function(ym){ if (ym >= mes && st[ym] && st[ym][r.velho]){ st[ym][r.novo] = st[ym][r.velho]; delete st[ym][r.velho]; } });
+    }
+  }
+  return avisos;
+}
+function cpAtualizarTelas(){
+  window.renderPlanejadoCP();
+  if (window.renderContasPagar) window.renderContasPagar();
+  if (window.repaintInicio) window.repaintInicio();
+  if (window.atualizarResumoFinanceiro) window.atualizarResumoFinanceiro();
+}
 
 window.renderPlanejadoCP = function(){
   var box = document.getElementById('mod-planejado');
@@ -1127,76 +1204,135 @@ window.renderPlanejadoCP = function(){
   var base = EXTERNAL.contas_pagar;
   var totalMes = buildContasPagar(ym).total.planejado;
   var h = '<div class="mod-bar"><span id="msg-planejado" class="mod-msg"></span></div>';
-  h += '<div class="card"><h3>Valores projetados — Contas a pagar</h3>';
-  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite o valor projetado de cada item e toque em "Salvar". O novo valor vale <b>a partir deste mês</b>; os meses anteriores não mudam. Ele aparece na coluna "Planejado" de Caixa &gt; Contas.</div>';
+  h += '<div class="card"><h3>Itens e valores projetados — Contas a pagar</h3>';
+  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes e valores e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam. Aparece em Caixa &gt; Contas.</div>';
   if (window.__cpPlanErro){
-    h += '<div class="mod-aviso alerta">Não consegui carregar os ajustes do banco (' + cpEsc(window.__cpPlanErro) + '). Rode a migração 012 no Supabase; enquanto isso valem os valores padrão e não é possível salvar.</div>';
+    h += '<div class="mod-aviso alerta">Não consegui carregar os ajustes do banco (' + cpEsc(window.__cpPlanErro) + '). Rode as migrações 012 e 013 no Supabase; enquanto isso valem os valores padrão e não é possível salvar.</div>';
   }
   h += '<div class="mod-item"><span class="txt"><b>Total projetado do mês</b></span><span class="mod-tag">' + cpEsc(fmtBRL(totalMes)) + '</span></div>';
   base.grupos.forEach(function(g, gi){
-    var itens = g.itens || [];
+    var efet = cpItensEfetivos(ym, g);
     var soma = 0, linhas = '';
-    itens.forEach(function(it, ii){
-      var atual = cpPlanejadoEfetivo(ym, g.nome, it.nome, it.planejado);
-      soma += atual;
-      linhas += '<div class="pl-linha"><span class="pl-nome">' + cpEsc(it.nome) + (Math.abs(atual - it.planejado) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(it.planejado)) + '</span>' : '') + '</span>';
-      linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-i="' + ii + '" value="' + cpEsc(moneyValueToDisplayTop(atual)) + '"></div>';
+    efet.forEach(function(e){
+      soma += e.planejado;
+      var notas = [];
+      if (e.daBase && e.nome !== e.original) notas.push('nome original: ' + cpEsc(e.original));
+      if (e.padrao != null && Math.abs(e.planejado - e.padrao) >= 0.005) notas.push('padrão ' + cpEsc(fmtBRL(e.padrao)));
+      linhas += '<div class="pl-linha"><input class="mod-campo pl-nome-in" type="text" data-pl-g="' + gi + '" data-pl-chave="' + cpEsc(e.chave) + '" value="' + cpEsc(e.nome) + '">';
+      linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-chave="' + cpEsc(e.chave) + '" value="' + cpEsc(moneyValueToDisplayTop(e.planejado)) + '">';
+      linhas += '<button class="mod-mini" data-pl-remover="' + cpEsc(e.chave) + '" data-pl-g="' + gi + '">remover</button>';
+      if (notas.length) linhas += '<div class="mod-msg pl-nota">' + notas.join(' · ') + '</div>';
+      linhas += '</div>';
     });
     var restoPadrao = cpRestoBase(g);
     var restoAtual = cpPlanejadoEfetivo(ym, g.nome, '', restoPadrao);
     soma += restoAtual;
-    linhas += '<div class="pl-linha"><span class="pl-nome">' + (itens.length ? 'Outros do grupo (sem item específico)' : 'Valor do grupo') + (Math.abs(restoAtual - restoPadrao) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(restoPadrao)) + '</span>' : '') + '</span>';
-    linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-i="resto" value="' + cpEsc(moneyValueToDisplayTop(restoAtual)) + '"></div>';
-    h += '<div class="cp-grupo"><div class="cp-grupo-head"><span class="cp-grupo-nome">' + cpEsc(g.nome) + '</span><span class="cp-grupo-tot">' + cpEsc(fmtBRL(cpRound2(soma))) + '</span></div><div class="cp-grupo-corpo">' + linhas + '</div></div>';
+    linhas += '<div class="pl-linha"><span class="pl-nome">' + (efet.length ? 'Outros do grupo (sem item específico)' : 'Valor do grupo') + (Math.abs(restoAtual - restoPadrao) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(restoPadrao)) + '</span>' : '') + '</span>';
+    linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-resto="1" value="' + cpEsc(moneyValueToDisplayTop(restoAtual)) + '"></div>';
+    linhas += '<div class="pl-add"><input class="mod-campo pl-nome-in" type="text" id="pl-add-nome-' + gi + '" placeholder="Novo item"><input class="mod-campo pl-val" inputmode="numeric" id="pl-add-val-' + gi + '" placeholder="Valor (R$)"><button class="btn-dash" data-pl-add="' + gi + '">Adicionar</button></div>';
+    h += '<div class="cp-grupo"><div class="cp-grupo-head"><span class="cp-grupo-nome">' + cpEsc(g.nome) + '<small>' + efet.length + (efet.length === 1 ? ' item' : ' itens') + '</small></span><span class="cp-grupo-tot">' + cpEsc(fmtBRL(cpRound2(soma))) + '</span></div><div class="cp-grupo-corpo">' + linhas + '</div></div>';
   });
-  h += '<div class="mod-linha" style="margin:14px 0 4px"><button class="btn-dash" id="pl-salvar">Salvar valores de ' + cpEsc(mesLabelTop(ym)) + '</button></div>';
+  h += '<div class="mod-linha" style="margin:14px 0 4px"><button class="btn-dash" id="pl-salvar">Salvar alterações de ' + cpEsc(mesLabelTop(ym)) + '</button></div>';
   h += '</div>';
   box.innerHTML = h;
 
-  if (!box.dataset.wired){
-    box.dataset.wired = '1';
-    box.addEventListener('input', function(e){ if (e.target && e.target.classList && e.target.classList.contains('pl-val')) onMoneyInputTop(e); });
-    box.addEventListener('click', async function(e){
-      var btn = e.target.closest ? e.target.closest('#pl-salvar') : null;
-      if (!btn) return;
-      var msg = document.getElementById('msg-planejado');
-      var mes = window.mesGlobal || todayISOTop().slice(0,7);
-      var novas = [];
-      EXTERNAL.contas_pagar.grupos.forEach(function(g, gi){
-        function conferir(sel, item, padrao){
-          var el = box.querySelector(sel);
-          if (!el) return;
-          var novo = displayToNumberTop(el.value);
-          var atual = cpPlanejadoEfetivo(mes, g.nome, item, padrao);
-          if (Math.abs(novo - atual) >= 0.005) novas.push({ competencia: mes, grupo: g.nome, item: item, valor: novo });
-        }
-        (g.itens || []).forEach(function(it, ii){ conferir('[data-pl-g="' + gi + '"][data-pl-i="' + ii + '"]', it.nome, it.planejado); });
-        conferir('[data-pl-g="' + gi + '"][data-pl-i="resto"]', '', cpRestoBase(g));
+  if (box.dataset.wired) return;
+  box.dataset.wired = '1';
+  box.addEventListener('input', function(e){ if (e.target && e.target.classList && e.target.classList.contains('pl-val')) onMoneyInputTop(e); });
+  box.addEventListener('click', async function(e){
+    var btn = e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var msg = function(t){ var el = document.getElementById('msg-planejado'); if (el) el.textContent = t; };
+    var mes = window.mesGlobal || todayISOTop().slice(0,7);
+    var grupos = EXTERNAL.contas_pagar.grupos;
+
+    /* ---- salvar nomes e valores ---- */
+    if (btn.id === 'pl-salvar'){
+      var nomesIn = {}, valsIn = {}, restoIn = {};
+      box.querySelectorAll('.pl-nome-in[data-pl-chave]').forEach(function(el){ nomesIn[el.dataset.plG + '|' + el.dataset.plChave] = el.value.trim(); });
+      box.querySelectorAll('.pl-val').forEach(function(el){
+        if (el.dataset.plResto) restoIn[el.dataset.plG] = el.value;
+        else if (el.dataset.plChave !== undefined) valsIn[el.dataset.plG + '|' + el.dataset.plChave] = el.value;
       });
-      if (!novas.length){ if (msg) msg.textContent = 'Nenhum valor foi alterado.'; return; }
-      btn.disabled = true;
-      if (msg) msg.textContent = 'Salvando…';
+      var novas = [], renomes = [], finais = {}, erro = '';
+      grupos.forEach(function(g, gi){
+        cpItensEfetivos(mes, g).forEach(function(e){
+          var k = gi + '|' + e.chave;
+          var novoNome = nomesIn[k] !== undefined ? nomesIn[k] : e.nome;
+          var novoVal = valsIn[k] !== undefined ? displayToNumberTop(valsIn[k]) : e.planejado;
+          if (!novoNome){ erro = 'O nome do item não pode ficar vazio (' + e.nome + ').'; return; }
+          var chaveNome = novoNome.toLowerCase();
+          if (finais[chaveNome]){ erro = 'Nome repetido: "' + novoNome + '". Cada item precisa de um nome diferente.'; return; }
+          finais[chaveNome] = true;
+          if (novoNome !== e.nome || Math.abs(novoVal - e.planejado) >= 0.005){
+            novas.push({ competencia: mes, grupo: g.nome, item: e.chave, nome: (novoNome === e.chave ? null : novoNome), valor: novoVal, removido: false });
+            if (novoNome !== e.nome) renomes.push({ velho: e.nome, novo: novoNome });
+          }
+        });
+        if (restoIn[gi] !== undefined){
+          var novoResto = displayToNumberTop(restoIn[gi]);
+          if (Math.abs(novoResto - cpPlanejadoEfetivo(mes, g.nome, '', cpRestoBase(g))) >= 0.005) novas.push({ competencia: mes, grupo: g.nome, item: '', nome: null, valor: novoResto, removido: false });
+        }
+      });
+      if (erro){ msg(erro); return; }
+      if (!novas.length){ msg('Nada foi alterado.'); return; }
+      btn.disabled = true; msg('Salvando…');
       var res = await window.sb.from('contas_pagar_planejado').upsert(novas, { onConflict: 'competencia,grupo,item' });
       btn.disabled = false;
-      if (res.error){
-        var m = res.error.message || res.error.code || 'motivo desconhecido';
-        if (/contas_pagar_planejado|schema cache|does not exist/i.test(m)) m += ' — falta rodar a migração 012 no Supabase.';
-        if (msg) msg.textContent = 'Não consegui salvar: ' + m;
-        return;
-      }
-      novas.forEach(function(n){
-        var ex = CP_PLAN_ROWS.filter(function(r){ return r.competencia === n.competencia && r.grupo === n.grupo && r.item === n.item; })[0];
-        if (ex) ex.valor = n.valor; else CP_PLAN_ROWS.push({ competencia: n.competencia, grupo: n.grupo, item: n.item, valor: n.valor });
-      });
+      if (res.error){ msg('Não consegui salvar: ' + cpMsgErro(res)); return; }
+      cpGuardarLinhas(novas);
       window.__cpPlanErro = '';
-      window.renderPlanejadoCP();
-      if (window.renderContasPagar) window.renderContasPagar();
-      if (window.repaintInicio) window.repaintInicio();
-      if (window.atualizarResumoFinanceiro) window.atualizarResumoFinanceiro();
-      var msg2 = document.getElementById('msg-planejado');
-      if (msg2) msg2.textContent = 'Salvo — ' + novas.length + (novas.length === 1 ? ' valor' : ' valores') + ' a partir de ' + mesLabelTop(mes) + '.';
-    });
-  }
+      var avisos = await cpAplicarRenomes(renomes, mes);
+      cpAtualizarTelas();
+      msg('Salvo — ' + novas.length + (novas.length === 1 ? ' alteração' : ' alterações') + ' a partir de ' + mesLabelTop(mes) + '.' + (avisos.length ? ' Atenção: não consegui acompanhar o novo nome no(a) ' + avisos.join(', ') + '.' : ''));
+      return;
+    }
+
+    /* ---- remover item ---- */
+    if (btn.dataset.plRemover !== undefined){
+      var gR = grupos[+btn.dataset.plG];
+      var chaveR = btn.dataset.plRemover;
+      var eR = gR ? cpItensEfetivos(mes, gR).filter(function(x){ return x.chave === chaveR; })[0] : null;
+      if (!eR) return;
+      if (!window.confirm('Remover "' + eR.nome + '" das contas a pagar a partir de ' + mesLabelTop(mes) + '? Os meses anteriores continuam com ele.')) return;
+      var linhaR = { competencia: mes, grupo: gR.nome, item: chaveR, nome: (eR.nome === chaveR ? null : eR.nome), valor: eR.planejado, removido: true };
+      btn.disabled = true; msg('Removendo…');
+      var resR = await window.sb.from('contas_pagar_planejado').upsert([linhaR], { onConflict: 'competencia,grupo,item' });
+      btn.disabled = false;
+      if (resR.error){ msg('Não consegui remover: ' + cpMsgErro(resR)); return; }
+      cpGuardarLinhas([linhaR]);
+      cpAtualizarTelas();
+      msg('"' + eR.nome + '" saiu das contas a pagar a partir de ' + mesLabelTop(mes) + '.');
+      return;
+    }
+
+    /* ---- incluir item ---- */
+    if (btn.dataset.plAdd !== undefined){
+      var gi2 = +btn.dataset.plAdd, gA = grupos[gi2];
+      var nomeA = (document.getElementById('pl-add-nome-' + gi2) || {}).value;
+      nomeA = (nomeA || '').trim();
+      var valA = displayToNumberTop((document.getElementById('pl-add-val-' + gi2) || {}).value);
+      if (!nomeA){ msg('Informe o nome do novo item.'); return; }
+      if (cpTodosNomes(mes).some(function(n){ return n.nome.toLowerCase() === nomeA.toLowerCase(); })){ msg('Já existe um item com esse nome neste mês.'); return; }
+      var chavesGrupo = {};
+      (gA.itens || []).forEach(function(i){ chavesGrupo[i.nome] = true; });
+      CP_PLAN_ROWS.forEach(function(r){ if (r.grupo === gA.nome && r.item !== '') chavesGrupo[r.item] = true; });
+      var revive = Object.keys(chavesGrupo).filter(function(k){
+        var r = cpLinhaEfetiva(mes, gA.nome, k);
+        return r && r.removido && (k.toLowerCase() === nomeA.toLowerCase() || String(r.nome || '').toLowerCase() === nomeA.toLowerCase());
+      })[0];
+      var chaveA = revive || nomeA, colide = false;
+      if (!revive && chavesGrupo[chaveA]){ chaveA = nomeA + ' ~' + Math.random().toString(36).slice(2, 6); colide = true; }
+      var linhaA = { competencia: mes, grupo: gA.nome, item: chaveA, nome: (colide || nomeA !== chaveA) ? nomeA : null, valor: valA, removido: false };
+      btn.disabled = true; msg('Adicionando…');
+      var resA = await window.sb.from('contas_pagar_planejado').upsert([linhaA], { onConflict: 'competencia,grupo,item' });
+      btn.disabled = false;
+      if (resA.error){ msg('Não consegui adicionar: ' + cpMsgErro(resA)); return; }
+      cpGuardarLinhas([linhaA]);
+      cpAtualizarTelas();
+      msg('"' + nomeA + '" incluído em ' + gA.nome + ' a partir de ' + mesLabelTop(mes) + '.');
+    }
+  });
 };
 
 function buildConciliacao(ym){
