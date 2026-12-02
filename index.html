@@ -2193,8 +2193,9 @@ window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
   var SEM = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
   var linhas = [], exigidos = 0, comPendencia = 0, pendentesHoje = 0, totalFaltas = 0;
 
-  function cel(qtd, esperado){
+  function cel(qtd, esperado, hojeAguarda){
     if (qtd === esperado) return '<span class="conf-ok">✓</span>';
+    if (qtd === 0 && hojeAguarda) return '<span class="conf-neutro">aguardando</span>';
     if (qtd === 0) return '<span class="conf-falta">faltando</span>';
     return '<span class="conf-falta">' + qtd + ' lançamentos</span>';
   }
@@ -2216,22 +2217,22 @@ window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
     var falhas = [];
     var cSup, cMan, cTar;
     if (s !== 1) falhas.push(s === 0 ? 'Suplementos' : 'Suplementos duplicado');
-    cSup = cel(s, 1);
+    cSup = cel(s, 1, ehHoje);
     if (dow === 6){
       // sábado: um lançamento só, de qualquer período
       if (pl.total !== 1) falhas.push(pl.total === 0 ? 'Planos' : 'Planos duplicado');
-      var txtSab = pl.total === 1 ? '<span class="conf-ok">✓ (1 lançamento)</span>' : (pl.total === 0 ? '<span class="conf-falta">faltando</span>' : '<span class="conf-falta">' + pl.total + ' lançamentos</span>');
+      var txtSab = pl.total === 1 ? '<span class="conf-ok">✓ (1 lançamento)</span>' : (pl.total === 0 ? (ehHoje ? '<span class="conf-neutro">aguardando</span>' : '<span class="conf-falta">faltando</span>') : '<span class="conf-falta">' + pl.total + ' lançamentos</span>');
       cMan = txtSab; cTar = '<span class="conf-neutro">—</span>';
     } else {
       if (pl.manha !== 1) falhas.push(pl.manha === 0 ? 'Planos manhã' : 'Planos manhã duplicado');
       if (pl.tarde !== 1) falhas.push(pl.tarde === 0 ? 'Planos tarde' : 'Planos tarde duplicado');
-      cMan = cel(pl.manha, 1); cTar = cel(pl.tarde, 1);
+      cMan = cel(pl.manha, 1, ehHoje); cTar = cel(pl.tarde, 1, ehHoje);
     }
     var soFaltaDeHoje = ehHoje && falhas.every(function(f){ return !/duplicado/.test(f); });
     var sit;
     if (!falhas.length){ sit = '<span class="conf-ok">Completo</span>'; exigidos++; }
-    else if (soFaltaDeHoje){ sit = '<span class="conf-neutro">Hoje — ainda em andamento</span>'; pendentesHoje++; }
-    else { sit = '<span class="conf-falta">' + falhas.join(', ') + '</span>'; exigidos++; comPendencia++; totalFaltas += falhas.length; }
+    else if (soFaltaDeHoje){ sit = '<span class="conf-neutro">Hoje — lançamento à noite</span>'; pendentesHoje++; }
+    else { var falhasMostrar = ehHoje ? falhas.filter(function(f){ return /duplicado/.test(f); }) : falhas; sit = '<span class="conf-falta">' + falhasMostrar.join(', ') + '</span>'; exigidos++; comPendencia++; totalFaltas += falhasMostrar.length; }
     linhas.push({ problema: !!falhas.length && !soFaltaDeHoje, hoje: ehHoje, html:'<tr><td>' + rotulo + '</td><td>' + cSup + '</td><td>' + cMan + '</td><td>' + cTar + '</td><td>' + sit + '</td></tr>' });
   }
 
@@ -2240,12 +2241,11 @@ window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
   if (!exigidos && !comPendencia) h += '<span class="badge warning">Ainda não há dia fechado para conferir neste mês</span>';
   else if (!comPendencia) h += '<span class="badge good">Tudo lançado: ' + exigidos + (exigidos === 1 ? ' dia conferido' : ' dias conferidos') + ', sem pendências</span>';
   else h += '<span class="badge critical">' + comPendencia + (comPendencia === 1 ? ' dia com pendência' : ' dias com pendência') + ' em ' + exigidos + ' conferidos</span>';
-  if (pendentesHoje) h += '<span class="badge warning">Hoje ainda em andamento</span>';
   h += '</div>';
 
-  var mostrar = linhas.filter(function(l){ return CONF_MOSTRAR_TODOS || l.problema || l.hoje; });
+  var mostrar = linhas.filter(function(l){ return CONF_MOSTRAR_TODOS || l.problema; });
   if (!mostrar.length){
-    h += '<div class="mod-aviso">Nenhuma pendência para mostrar.</div>';
+    h += '<div class="mod-aviso">Nenhuma pendência: todos os dias anteriores estão lançados. O dia de hoje só é cobrado a partir de amanhã.</div>';
   } else {
     h += '<div class="scroll-table"><table class="datatable"><thead><tr><th>Dia</th><th>Suplementos</th><th>Planos manhã</th><th>Planos tarde</th><th>Situação</th></tr></thead><tbody>';
     mostrar.forEach(function(l){ h += l.html; });
