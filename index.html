@@ -296,6 +296,10 @@
   #app table.ledger tr.total-row.dia-total:hover td { background: var(--page); }
   #app table.ledger tr.sub-row td { color: var(--text-secondary); background: var(--page); }
   #app .scrollx { overflow-x: auto; }
+  #app table.ledger th.txt { text-align: left; }
+  #app table.ledger td.txt { text-align: left; white-space: normal; min-width: 140px; }
+  #app table.ledger .cartao-linha { margin-top: 3px; font-size: 11.5px; color: var(--text-secondary); line-height: 1.6; }
+  #app table.ledger .cartao-linha input[type=date] { font-size: 11.5px; padding: 2px 4px; margin: 2px 4px 0 0; width: auto; }
   #app .row-actions { display:flex; gap: 6px; justify-content:flex-end; }
   #app .link-btn { background:none; border:none; color: var(--muted); font-size: 11px; cursor:pointer; padding: 2px 4px; text-decoration: underline; }
   #app .link-btn.danger { color: var(--critical); }
@@ -2986,9 +2990,9 @@ window.initFinanceiro = async function initFinanceiro(){
   }
 
   function compraPagoComHtml(e){
-    if (e.pagoCom !== 'cartao') return 'Conta';
-    if (e.faturaPagaEm) return 'Cartão — fatura paga em ' + fmtDateBR(e.faturaPagaEm) + '<br><button type="button" class="link-btn" data-fatura-desfazer="' + escapeAttr(e.id) + '">desfazer</button>';
-    return '<b>Cartão</b> — fatura em aberto<br><input type="date" data-fatura-input="' + escapeAttr(e.id) + '" value="' + todayISO() + '" min="' + escapeAttr(e.data) + '" max="' + todayISO() + '" style="font-size:12px;padding:3px 6px;margin-top:4px"> <button type="button" class="link-btn" data-fatura-paga="' + escapeAttr(e.id) + '">fatura paga</button>';
+    if (e.pagoCom !== 'cartao') return '';
+    if (e.faturaPagaEm) return '<div class="cartao-linha"><b>Cartão</b> — fatura paga em ' + fmtDateBR(e.faturaPagaEm) + ' <button type="button" class="link-btn" data-fatura-desfazer="' + escapeAttr(e.id) + '">desfazer</button></div>';
+    return '<div class="cartao-linha"><b>Cartão</b> — fatura em aberto<br><input type="date" data-fatura-input="' + escapeAttr(e.id) + '" value="' + todayISO() + '" min="' + escapeAttr(e.data) + '" max="' + todayISO() + '"><button type="button" class="link-btn" data-fatura-paga="' + escapeAttr(e.id) + '">fatura paga</button></div>';
   }
 
   function renderComprasSection(state){
@@ -3023,23 +3027,22 @@ window.initFinanceiro = async function initFinanceiro(){
       html += '<div class="empty-note">Nenhuma compra neste mês.</div>';
     } else {
       var total = 0; rows.forEach(function(e){ total += n(e.valor); });
-      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Data</th><th>Quantidade</th><th>Descrição</th><th>Pago com</th><th>Valor</th><th></th></tr></thead><tbody>';
+      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Data</th><th>Qtd.</th><th class="txt">Descrição</th><th>Valor</th><th></th></tr></thead><tbody>';
       rows.forEach(function(e){
         html += '<tr>'
           + '<td>' + fmtDateBR(e.data) + (e.lancadoPor?'<br><span class="meta-line">' + escapeHtml(e.lancadoPor) + '</span>':'') + '</td>'
           + '<td>' + escapeHtml(e.quantidade) + '</td>'
-          + '<td style="text-align:left;">' + escapeHtml(e.descricao) + '</td>'
-          + '<td style="text-align:left;">' + compraPagoComHtml(e) + '</td>'
+          + '<td class="txt">' + escapeHtml(e.descricao) + compraPagoComHtml(e) + '</td>'
           + '<td>' + fmtBRL(e.valor) + '</td>'
           + '<td><div class="row-actions"><button type="button" class="link-btn" data-edit-compra="' + e.id + '">editar</button>'
           + '<button type="button" class="link-btn danger" data-del-compra="' + e.id + '">excluir</button></div></td>'
           + '</tr>';
       });
-      html += '<tr class="total-row"><td colspan="4">Total compras (custo do mês)</td><td>' + fmtBRL(total) + '</td><td></td></tr>';
+      html += '<tr class="total-row"><td colspan="3" class="txt">Total compras (custo do mês)</td><td>' + fmtBRL(total) + '</td><td></td></tr>';
       var rcMes = resumoCartaoMes(mesSelecionado);
       if (rcMes.temAlgo){
-        html += '<tr class="sub-row"><td colspan="4">Saiu das contas neste mês (compras na conta + faturas de cartão pagas)</td><td>' + fmtBRL(rcMes.saiuDaConta) + '</td><td></td></tr>';
-        if (rcMes.aberto > 0) html += '<tr class="sub-row"><td colspan="4">Cartão de crédito sem fatura paga até o fim do mês (fora do saldo)</td><td>' + fmtBRL(rcMes.aberto) + '</td><td></td></tr>';
+        html += '<tr class="sub-row"><td colspan="3" class="txt">Saiu das contas neste mês (compras na conta + faturas de cartão pagas)</td><td>' + fmtBRL(rcMes.saiuDaConta) + '</td><td></td></tr>';
+        if (rcMes.aberto > 0) html += '<tr class="sub-row"><td colspan="3" class="txt">Cartão de crédito sem fatura paga até o fim do mês (fora do saldo)</td><td>' + fmtBRL(rcMes.aberto) + '</td><td></td></tr>';
       }
       html += '</tbody></table></div>';
     }
@@ -3048,9 +3051,9 @@ window.initFinanceiro = async function initFinanceiro(){
     if (fatPagas.length){
       var totFat = 0; fatPagas.forEach(function(e){ totFat += n(e.valor); });
       html += '<div class="cardsub" style="margin-top:14px">Faturas de cartão pagas em ' + mesLabel(mesSelecionado) + ' — compras de meses anteriores que saíram das contas neste mês</div>';
-      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Compra</th><th>Descrição</th><th>Fatura paga em</th><th>Valor</th><th></th></tr></thead><tbody>';
+      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Compra</th><th class="txt">Descrição</th><th>Fatura paga em</th><th>Valor</th><th></th></tr></thead><tbody>';
       fatPagas.forEach(function(e){
-        html += '<tr><td>' + fmtDateBR(e.data) + '</td><td style="text-align:left;">' + escapeHtml(e.descricao) + '</td><td>' + fmtDateBR(e.faturaPagaEm) + '</td><td>' + fmtBRL(e.valor) + '</td>'
+        html += '<tr><td>' + fmtDateBR(e.data) + '</td><td class="txt">' + escapeHtml(e.descricao) + '</td><td>' + fmtDateBR(e.faturaPagaEm) + '</td><td>' + fmtBRL(e.valor) + '</td>'
           + '<td><div class="row-actions"><button type="button" class="link-btn" data-fatura-desfazer="' + escapeAttr(e.id) + '">desfazer</button></div></td></tr>';
       });
       html += '<tr class="total-row"><td colspan="3">Total faturas pagas</td><td>' + fmtBRL(totFat) + '</td><td></td></tr></tbody></table></div>';
