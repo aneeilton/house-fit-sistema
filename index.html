@@ -308,6 +308,8 @@
   #app .section-divider { display:flex; align-items:center; gap:10px; margin: 26px 0 14px 0; color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
   #app .section-divider::before, #app .section-divider::after { content:''; flex:1; height:1px; background: var(--grid); }
   #app .card.saida { border-top-color: var(--text-primary); }
+  /* formulários de saída com a mesma largura dos de entrada (não ocupam a tela toda no computador) */
+  #app .card.saida-form { max-width: 640px; }
   #app .mes-selector { display:flex; align-items:center; gap:8px; margin-bottom: 14px; font-size: 13px; color: var(--text-secondary); }
   #app .mes-selector select { padding: 7px 10px; font-size: 13px; border-radius: 7px; border: 1.5px solid var(--border); background: var(--input-bg); color: var(--text-primary); font-weight: 600; }
   /* Visão do mês ao lado dos formulários de lançamento */
@@ -3000,7 +3002,7 @@ window.initFinanceiro = async function initFinanceiro(){
     var editing = editingCompra ? state.compras.find(function(x){ return x.id===editingCompra; }) : null;
     var v = editing || { data: todayISO(), quantidade:'', descricao:'', valor:'' };
 
-    html += '<div class="card saida">';
+    html += '<div class="card saida saida-form">';
     html += '<h2>Lançar Compras (revenda)</h2>';
     html += '<div class="cardsub">Compras de produtos para revenda — não são despesas. Cada compra é um lançamento novo.</div>';
     if (editing) html += '<div class="edit-flag">Editando compra de ' + fmtDateBR(v.data) + '</div>';
@@ -3164,7 +3166,7 @@ window.initFinanceiro = async function initFinanceiro(){
     var editing = editingDespesa ? state.despesas.find(function(x){ return x.id===editingDespesa; }) : null;
     var v = editing || { data: todayISO(), categoria: CATEGORIAS_DESPESA[0], descricao:'', valor:'' };
 
-    html += '<div class="card saida">';
+    html += '<div class="card saida saida-form">';
     html += '<h2>Lançar Despesas</h2>';
     html += '<div class="cardsub">Despesas do negócio de Planos. Cada despesa é um lançamento novo.</div>';
     if (editing) html += '<div class="edit-flag">Editando despesa de ' + fmtDateBR(v.data) + '</div>';
