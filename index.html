@@ -2114,6 +2114,15 @@ renderConciliacaoDias();
 // Regra: Suplementos = 1 lançamento por dia; Planos = 2 por dia (manhã e tarde), 1 só no sábado.
 // Domingos e feriados não são cobrados. Feriados: os da aba Escala para o mês (inclui municipais); se o mês
 // ainda não foi salvo na Escala, usa só os feriados nacionais (Carnaval e Corpus Christi são facultativos).
+// Feriados estaduais e municipais (além dos nacionais, que o sistema calcula sozinho), por ano.
+// 2027: conforme a lista de feriados enviada pelo Aneilton (Independência da Bahia + 2 municipais).
+var FERIADOS_LOCAIS = {
+  '2027': [
+    { data:'2027-07-02', nome:'Independência da Bahia', tipo:'estadual' },
+    { data:'2027-08-14', nome:'Feriado Municipal', tipo:'municipal' },
+    { data:'2027-12-08', nome:'Feriado Municipal', tipo:'municipal' }
+  ]
+};
 var CONF_FERIADOS = {};      // ym -> [{data, nome}]
 var CONF_FERIADOS_FONTE = {};// ym -> 'escala' | 'nacional'
 var CONF_CARREGANDO = {};
@@ -2149,7 +2158,9 @@ function confNacionaisDoMes(ym){
     [confIso(ano,11,20), 'Consciência Negra'],
     [confIso(ano,12,25), 'Natal']
   ];
-  return lista.filter(function(x){ return x[0].slice(0,7) === ym; }).map(function(x){ return { data:x[0], nome:x[1] }; });
+  var doMes = lista.filter(function(x){ return x[0].slice(0,7) === ym; }).map(function(x){ return { data:x[0], nome:x[1] }; });
+  (FERIADOS_LOCAIS[String(ano)] || []).forEach(function(f){ if (f.data.slice(0,7) === ym) doMes.push({ data:f.data, nome:f.nome }); });
+  return doMes;
 }
 function confCarregarFeriados(ym){
   if (CONF_FERIADOS[ym] || CONF_CARREGANDO[ym]) return;
@@ -2252,7 +2263,7 @@ window.renderConferenciaLancamentos = function renderConferenciaLancamentos(){
     h += '</tbody></table></div>';
   }
   h += '<div style="margin-top:10px"><button type="button" class="btn-dash" id="conf-toggle">' + (CONF_MOSTRAR_TODOS ? 'Mostrar só pendências' : 'Mostrar todos os dias') + '</button></div>';
-  h += '<div class="mod-aviso">Feriados considerados: ' + (CONF_FERIADOS_FONTE[ym] === 'escala' ? 'os cadastrados na aba Escala para este mês' : 'só os nacionais (a Escala ainda não foi salva para este mês)') + '. Nos sábados, conta 1 lançamento de Planos, de qualquer período.</div>';
+  h += '<div class="mod-aviso">Feriados considerados: ' + (CONF_FERIADOS_FONTE[ym] === 'escala' ? 'os cadastrados na aba Escala para este mês' : 'só os nacionais e os estaduais/municipais já cadastrados no sistema (a Escala ainda não foi salva para este mês)') + '. Nos sábados, conta 1 lançamento de Planos, de qualquer período.</div>';
   box.innerHTML = h;
   var bt = document.getElementById('conf-toggle');
   if (bt) bt.addEventListener('click', function(){ CONF_MOSTRAR_TODOS = !CONF_MOSTRAR_TODOS; window.renderConferenciaLancamentos(); });
@@ -5754,7 +5765,8 @@ window.initEscala = async function initEscala(){
       { data: isoData(ano,11,20),nome:'Dia de Zumbi e da Consciência Negra', tipo:'nacional' },
       { data: isoData(ano,12,25),nome:'Natal', tipo:'nacional' }
     ];
-    return lista;
+    // + estaduais/municipais cadastrados para o ano (FERIADOS_LOCAIS)
+    return lista.concat(FERIADOS_LOCAIS[String(ano)] || []);
   }
 
   function sabadosDoMes(ym){
