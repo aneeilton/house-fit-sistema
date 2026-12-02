@@ -951,6 +951,38 @@ function computeOnlineTop(ym){
   return { Dinheiro: 0, C6: 0, Infinity: 0, total: 0, semDado: true };
 }
 
+// ---- Compra no cartão de crédito ----
+// É custo na data da compra, mas o dinheiro só sai das contas quando a fatura é paga (faturaPagaEm).
+var COMPRAS_COLS = false;   // vira true quando o banco já tem as colunas pago_com / fatura_paga_em (migração 015)
+function compraNoCartao(e){ return !!e && e.pagoCom === 'cartao'; }
+// o valor desta compra saiu das contas dentro do mês ym?
+function compraSaiDaContaNoMes(e, ym){
+  if (compraNoCartao(e)) return !!e.faturaPagaEm && String(e.faturaPagaEm).slice(0,7) === ym;
+  return String(e.data || '').slice(0,7) === ym;
+}
+function resumoCartaoMes(ym){
+  var r = { custoMes: 0, faturasPagas: 0, aberto: 0, saiuDaConta: 0, temAlgo: false };
+  ((typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.compras) || []).forEach(function(e){
+    var v = Number(e.valor) || 0;
+    var dm = String(e.data || '').slice(0,7);
+    if (compraSaiDaContaNoMes(e, ym)) r.saiuDaConta += v;
+    if (compraNoCartao(e)){
+      if (dm === ym) r.custoMes += v;
+      if (e.faturaPagaEm && String(e.faturaPagaEm).slice(0,7) === ym) r.faturasPagas += v;
+      if (dm && dm <= ym && (!e.faturaPagaEm || String(e.faturaPagaEm).slice(0,7) > ym)) r.aberto += v;
+    }
+  });
+  r.temAlgo = r.custoMes > 0 || r.faturasPagas > 0 || r.aberto > 0;
+  return r;
+}
+function cartaoRowsHtml(c){
+  if (!c || !c.temAlgo) return '';
+  var h = '';
+  if (c.faturasPagas > 0) h += '<tr><td>Cartão: faturas pagas no mês (já incluídas nas compras acima)</td><td class="num">' + fmtBRL(-c.faturasPagas) + '</td><td class="num">—</td></tr>';
+  if (c.aberto > 0) h += '<tr><td>Cartão: compras sem fatura paga (informativo, fora do saldo)</td><td class="num">' + fmtBRL(c.aberto) + '</td><td class="num">—</td></tr>';
+  return h;
+}
+
 function buildDiaria(ym){
   var year = parseInt(ym.slice(0,4),10), month = parseInt(ym.slice(5,7),10);
   var diasNoMes = new Date(year, month, 0).getDate();
@@ -973,7 +1005,10 @@ function buildDiaria(ym){
   despesasSemData.forEach(function(e){ plano_saida_sem_data += nD(e.valor); });
 
   var despesas_total = despesasMes.reduce(function(a,e){return a+nD(e.valor);},0);
-  var compras_total = comprasMes.reduce(function(a,e){return a+nD(e.valor);},0);
+  // saldo das contas: compras pagas na conta + faturas de cartão pagas neste mês (compra no cartão não paga ainda não sai da conta)
+  var compras_total = LANCAMENTOS.compras.filter(function(e){ return compraSaiDaContaNoMes(e, ym); }).reduce(function(a,e){return a+nD(e.valor);},0);
+  var compras_custo_total = comprasMes.reduce(function(a,e){return a+nD(e.valor);},0);
+  var cartao = resumoCartaoMes(ym);
   var compras_items = comprasMes.slice().sort(function(a,b){return a.data.localeCompare(b.data);}).map(function(e){
     var p = e.data.split('-');
     return { data: p[2]+'.'+p[1], desc: (e.quantidade?e.quantidade+' ':'')+e.descricao, valor: nD(e.valor) };
@@ -1010,11 +1045,11 @@ function buildDiaria(ym){
   return {
     sup_daily: sup_daily, plano_daily: plano_daily, sup_saida_daily: sup_saida_daily, plano_saida_daily: plano_saida_daily,
     plano_saida_sem_data: plano_saida_sem_data, despesas_total: despesas_total,
-    compras_items: compras_items, compras_total: compras_total,
+    compras_items: compras_items, compras_total: compras_total, compras_custo_total: compras_custo_total,
     saldo_suplem_mes_anterior: EXTERNAL.saldo_suplem_mes_anterior,
     resumo_suplementos: resumo_suplementos, resumo_planos: resumo_planos, contas: contas,
     margem_suplementos: EXTERNAL.margem_suplementos, nextfit_planos: EXTERNAL.nextfit_planos,
-    confronto: { apurado: confronto_apurado, online: computeOnlineTop(ym), despesa: -despesas_total, compras: -compras_total, saldo_final_apurado: saldo_final_apurado }
+    confronto: { apurado: confronto_apurado, online: computeOnlineTop(ym), despesa: -despesas_total, compras: -compras_total, saldo_final_apurado: saldo_final_apurado, cartao: cartao }
   };
 }
 
@@ -1045,7 +1080,7 @@ window.atualizarResumoFinanceiro = async function(){
     Object.keys(mesesComDados).forEach(function(ymX){
       comprasPorMes[ymX] = (LANCAMENTOS.compras||[])
         .filter(function(x){ return String(x.data||'').slice(0,7) === ymX; })
-        .map(function(x){ return { data: x.data, descricao: x.descricao, valor: x.valor }; })
+        .map(function(x){ return { data: x.data, descricao: x.descricao, valor: x.valor, pago_com: x.pagoCom || 'conta', fatura_paga_em: x.faturaPagaEm || '' }; })
         .sort(function(a,b){ return String(a.data).localeCompare(String(b.data)); });
       var cpX = buildContasPagar(ymX);
       contasPagarPorMes[ymX] = cpX.grupos.map(function(gr){
@@ -1780,6 +1815,7 @@ function confrontoTable(containerId, confronto) {
         <tr><td>Despesas</td><td class="num">${fmtBRL(confronto.despesa)}</td><td class="num">—</td></tr>
         <tr><td>Compras (revenda)</td><td class="num">${fmtBRL(confronto.compras)}</td><td class="num">—</td></tr>
         <tr><td>Saldo final</td><td class="num">${fmtBRL(confronto.saldo_final_apurado)}</td><td class="num">${fmtBRL(confronto.online.total)}</td></tr>
+        ${cartaoRowsHtml(confronto.cartao)}
       </tbody>
     </table>
     <div style="margin-top:12px">
@@ -2504,6 +2540,7 @@ window.initFinanceiro = async function initFinanceiro(){
     STATE.suplementos = (rSup.data||[]).map(rowToEntry('sup'));
     STATE.planos = (rPla.data||[]).map(rowToEntry('plano'));
     STATE.compras = (rCom.data||[]).map(rowToEntry('compra'));
+    if (rCom.data && rCom.data.length && Object.prototype.hasOwnProperty.call(rCom.data[0], 'pago_com')) COMPRAS_COLS = true;
     STATE.despesas = (rDes.data||[]).map(rowToEntry('despesa'));
     var rSaldo = await sb.from('saldo_online').select('*').eq('id',1).maybeSingle();
     if (rSaldo.data){
@@ -2661,7 +2698,15 @@ window.initFinanceiro = async function initFinanceiro(){
   function mapEntryToRow(kind, e){
     if (kind === 'sup') return { id:e.id, data:e.data, dinheiro:e.dinheiro, pix:e.pix, cartao:e.cartao, crediario:e.crediario, receb_parc_dinheiro:e.recebParcDinheiro, receb_parc_pix:e.recebParcPix, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
     if (kind === 'plano') return { id:e.id, data:e.data, periodo:e.periodo, dinheiro:e.dinheiro, credito:e.credito, debito:e.debito, pix_c6:e.pixC6, estornos:e.estornos, entrada_total_pass:e.entradaTotalPass, entrada_nextfit_pay:e.entradaNextfitPay, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
-    if (kind === 'compra') return { id:e.id, data:e.data, quantidade:e.quantidade, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
+    if (kind === 'compra'){
+      var rc = { id:e.id, data:e.data, quantidade:e.quantidade, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
+      // as colunas novas só vão se for compra no cartão ou se o banco já as tem (assim nada muda enquanto a migração 015 não for rodada)
+      if (e.pagoCom === 'cartao' || COMPRAS_COLS){
+        rc.pago_com = e.pagoCom === 'cartao' ? 'cartao' : 'conta';
+        rc.fatura_paga_em = (e.pagoCom === 'cartao' && e.faturaPagaEm) ? e.faturaPagaEm : null;
+      }
+      return rc;
+    }
     if (kind === 'despesa') return { id:e.id, data:e.data, categoria:e.categoria, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
     return e;
   }
@@ -2669,7 +2714,15 @@ window.initFinanceiro = async function initFinanceiro(){
   function mapEntryToRow(kind, e){
     if (kind === 'sup') return { id:e.id, data:e.data, dinheiro:e.dinheiro, pix:e.pix, cartao:e.cartao, crediario:e.crediario, receb_parc_dinheiro:e.recebParcDinheiro, receb_parc_pix:e.recebParcPix, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
     if (kind === 'plano') return { id:e.id, data:e.data, periodo:e.periodo, dinheiro:e.dinheiro, credito:e.credito, debito:e.debito, pix_c6:e.pixC6, estornos:e.estornos, entrada_total_pass:e.entradaTotalPass, entrada_nextfit_pay:e.entradaNextfitPay, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
-    if (kind === 'compra') return { id:e.id, data:e.data, quantidade:e.quantidade, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
+    if (kind === 'compra'){
+      var rc = { id:e.id, data:e.data, quantidade:e.quantidade, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
+      // as colunas novas só vão se for compra no cartão ou se o banco já as tem (assim nada muda enquanto a migração 015 não for rodada)
+      if (e.pagoCom === 'cartao' || COMPRAS_COLS){
+        rc.pago_com = e.pagoCom === 'cartao' ? 'cartao' : 'conta';
+        rc.fatura_paga_em = (e.pagoCom === 'cartao' && e.faturaPagaEm) ? e.faturaPagaEm : null;
+      }
+      return rc;
+    }
     if (kind === 'despesa') return { id:e.id, data:e.data, categoria:e.categoria, descricao:e.descricao, valor:e.valor, lancado_por:e.lancadoPor, criado_em:e.criadoEm };
     return e;
   }
@@ -2678,7 +2731,7 @@ window.initFinanceiro = async function initFinanceiro(){
     return function(r){
       if (kind === 'sup') return { id:r.id, data:r.data, dinheiro:r.dinheiro, pix:r.pix, cartao:r.cartao, crediario:r.crediario, recebParcDinheiro:r.receb_parc_dinheiro, recebParcPix:r.receb_parc_pix, lancadoPor:r.lancado_por, criadoEm:r.criado_em };
       if (kind === 'plano') return { id:r.id, data:r.data, periodo:r.periodo, dinheiro:r.dinheiro, credito:r.credito, debito:r.debito, pixC6:r.pix_c6, estornos:r.estornos, entradaTotalPass:r.entrada_total_pass, entradaNextfitPay:r.entrada_nextfit_pay, lancadoPor:r.lancado_por, criadoEm:r.criado_em };
-      if (kind === 'compra') return { id:r.id, data:r.data, quantidade:r.quantidade, descricao:r.descricao, valor:r.valor, lancadoPor:r.lancado_por, criadoEm:r.criado_em };
+      if (kind === 'compra') return { id:r.id, data:r.data, quantidade:r.quantidade, descricao:r.descricao, valor:r.valor, lancadoPor:r.lancado_por, criadoEm:r.criado_em, pagoCom:(r.pago_com === 'cartao' ? 'cartao' : 'conta'), faturaPagaEm:(r.fatura_paga_em || '') };
       if (kind === 'despesa') return { id:r.id, data:r.data, categoria:r.categoria, descricao:r.descricao, valor:r.valor, lancadoPor:r.lancado_por, criadoEm:r.criado_em };
       return r;
     };
@@ -2932,6 +2985,12 @@ window.initFinanceiro = async function initFinanceiro(){
     return html;
   }
 
+  function compraPagoComHtml(e){
+    if (e.pagoCom !== 'cartao') return 'Conta';
+    if (e.faturaPagaEm) return 'Cartão — fatura paga em ' + fmtDateBR(e.faturaPagaEm) + '<br><button type="button" class="link-btn" data-fatura-desfazer="' + escapeAttr(e.id) + '">desfazer</button>';
+    return '<b>Cartão</b> — fatura em aberto<br><input type="date" data-fatura-input="' + escapeAttr(e.id) + '" value="' + todayISO() + '" min="' + escapeAttr(e.data) + '" max="' + todayISO() + '" style="font-size:12px;padding:3px 6px;margin-top:4px"> <button type="button" class="link-btn" data-fatura-paga="' + escapeAttr(e.id) + '">fatura paga</button>';
+  }
+
   function renderComprasSection(state){
     var html = '';
     var editing = editingCompra ? state.compras.find(function(x){ return x.id===editingCompra; }) : null;
@@ -2946,6 +3005,11 @@ window.initFinanceiro = async function initFinanceiro(){
     html += '<div class="field"><label>Quantidade</label><input type="text" inputmode="numeric" pattern="[0-9]*" id="compra-qtd" value="' + escapeAttr(v.quantidade) + '" placeholder="ex: 04"></div>';
     html += '<div class="field"><label>Descrição</label><input type="text" id="compra-desc" value="' + escapeAttr(v.descricao) + '" placeholder="ex: fardos de água (gás e sem gás)"></div>';
     html += fieldNum('compra-valor', 'Valor', v.valor);
+    html += '<div class="field"><label>Pago com</label><select id="compra-pago">'
+      + '<option value="conta"' + (v.pagoCom==='cartao'?'':' selected') + '>Conta (dinheiro, Pix ou débito) — sai das contas agora</option>'
+      + '<option value="cartao"' + (v.pagoCom==='cartao'?' selected':'') + '>Cartão de crédito — só sai das contas quando a fatura for paga</option>'
+      + '</select></div>';
+    html += '<div class="resumo-note">Compra no cartão entra como custo na data da compra, mas não mexe no saldo das contas. Quando pagar a fatura, marque "fatura paga" na lista abaixo: só nesse dia o valor sai do saldo.</div>';
     html += '<div class="field"><label>Seu nome (quem está lançando)</label><input type="text" id="compra-nome" value="' + escapeAttr(myName()) + '" placeholder="ex: Bruna"></div>';
     html += '<div style="display:flex; gap:8px;"><button type="submit" class="btn">' + (editing?'Salvar alterações':'Salvar compra') + '</button>';
     if (editing) html += ' <button type="button" class="btn secondary" id="compra-cancel-edit">Cancelar edição</button>';
@@ -2959,19 +3023,37 @@ window.initFinanceiro = async function initFinanceiro(){
       html += '<div class="empty-note">Nenhuma compra neste mês.</div>';
     } else {
       var total = 0; rows.forEach(function(e){ total += n(e.valor); });
-      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Data</th><th>Quantidade</th><th>Descrição</th><th>Valor</th><th></th></tr></thead><tbody>';
+      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Data</th><th>Quantidade</th><th>Descrição</th><th>Pago com</th><th>Valor</th><th></th></tr></thead><tbody>';
       rows.forEach(function(e){
         html += '<tr>'
           + '<td>' + fmtDateBR(e.data) + (e.lancadoPor?'<br><span class="meta-line">' + escapeHtml(e.lancadoPor) + '</span>':'') + '</td>'
           + '<td>' + escapeHtml(e.quantidade) + '</td>'
           + '<td style="text-align:left;">' + escapeHtml(e.descricao) + '</td>'
+          + '<td style="text-align:left;">' + compraPagoComHtml(e) + '</td>'
           + '<td>' + fmtBRL(e.valor) + '</td>'
           + '<td><div class="row-actions"><button type="button" class="link-btn" data-edit-compra="' + e.id + '">editar</button>'
           + '<button type="button" class="link-btn danger" data-del-compra="' + e.id + '">excluir</button></div></td>'
           + '</tr>';
       });
-      html += '<tr class="total-row"><td colspan="3">Total compras</td><td>' + fmtBRL(total) + '</td><td></td></tr>';
+      html += '<tr class="total-row"><td colspan="4">Total compras (custo do mês)</td><td>' + fmtBRL(total) + '</td><td></td></tr>';
+      var rcMes = resumoCartaoMes(mesSelecionado);
+      if (rcMes.temAlgo){
+        html += '<tr class="sub-row"><td colspan="4">Saiu das contas neste mês (compras na conta + faturas de cartão pagas)</td><td>' + fmtBRL(rcMes.saiuDaConta) + '</td><td></td></tr>';
+        if (rcMes.aberto > 0) html += '<tr class="sub-row"><td colspan="4">Cartão de crédito sem fatura paga até o fim do mês (fora do saldo)</td><td>' + fmtBRL(rcMes.aberto) + '</td><td></td></tr>';
+      }
       html += '</tbody></table></div>';
+    }
+    var fatPagas = state.compras.filter(function(e){ return e.pagoCom === 'cartao' && e.faturaPagaEm && e.faturaPagaEm.slice(0,7) === mesSelecionado && e.data.slice(0,7) !== mesSelecionado; })
+      .sort(function(a,b){ return a.faturaPagaEm.localeCompare(b.faturaPagaEm); });
+    if (fatPagas.length){
+      var totFat = 0; fatPagas.forEach(function(e){ totFat += n(e.valor); });
+      html += '<div class="cardsub" style="margin-top:14px">Faturas de cartão pagas em ' + mesLabel(mesSelecionado) + ' — compras de meses anteriores que saíram das contas neste mês</div>';
+      html += '<div class="scrollx"><table class="ledger"><thead><tr><th>Compra</th><th>Descrição</th><th>Fatura paga em</th><th>Valor</th><th></th></tr></thead><tbody>';
+      fatPagas.forEach(function(e){
+        html += '<tr><td>' + fmtDateBR(e.data) + '</td><td style="text-align:left;">' + escapeHtml(e.descricao) + '</td><td>' + fmtDateBR(e.faturaPagaEm) + '</td><td>' + fmtBRL(e.valor) + '</td>'
+          + '<td><div class="row-actions"><button type="button" class="link-btn" data-fatura-desfazer="' + escapeAttr(e.id) + '">desfazer</button></div></td></tr>';
+      });
+      html += '<tr class="total-row"><td colspan="3">Total faturas pagas</td><td>' + fmtBRL(totFat) + '</td><td></td></tr></tbody></table></div>';
     }
     html += '</div>';
     return html;
@@ -3338,9 +3420,14 @@ window.initFinanceiro = async function initFinanceiro(){
           quantidade: document.getElementById('compra-qtd').value.trim(),
           descricao: document.getElementById('compra-desc').value.trim(),
           valor: displayToNumber(document.getElementById('compra-valor').value),
+          pagoCom: (document.getElementById('compra-pago').value === 'cartao') ? 'cartao' : 'conta',
+          faturaPagaEm: '',
           lancadoPor: nome,
           criadoEm: nowStamp()
         };
+        var antigoCompra = STATE.compras.find(function(x){ return x.id === entry.id; });
+        // editar a compra não apaga a data em que a fatura foi paga (a não ser que mude para pago na conta ou a data fique antes da compra)
+        if (entry.pagoCom === 'cartao' && antigoCompra && antigoCompra.faturaPagaEm && antigoCompra.faturaPagaEm >= entry.data) entry.faturaPagaEm = antigoCompra.faturaPagaEm;
         var newState = JSON.parse(JSON.stringify(STATE));
         var idx = newState.compras.findIndex(function(x){ return x.id === entry.id; });
         if (idx>=0) newState.compras[idx] = entry; else newState.compras.push(entry);
@@ -3433,6 +3520,29 @@ window.initFinanceiro = async function initFinanceiro(){
         newState.compras = newState.compras.filter(function(x){ return x.id !== id; });
         persist(newState, {kind:'compra-delete', id:id}).then(function(ok){ if (ok) showToast('Compra excluída.', false); });
       });
+    });
+    function marcarFatura(id, dataPag){
+      var newState = JSON.parse(JSON.stringify(STATE));
+      var x = newState.compras.find(function(c){ return c.id === id; });
+      if (!x) return;
+      x.faturaPagaEm = dataPag || '';
+      persist(newState, {kind:'compra', entry:x}).then(function(ok){ if (ok) showToast(dataPag ? 'Fatura marcada como paga — o valor saiu do saldo nessa data.' : 'Pagamento da fatura desfeito — a compra voltou a ficar fora do saldo.', false); });
+    }
+    root.querySelectorAll('[data-fatura-paga]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var id = btn.getAttribute('data-fatura-paga');
+        var c = STATE.compras.find(function(x){ return x.id === id; });
+        var inp = root.querySelector('[data-fatura-input="' + id.replace(/"/g,'') + '"]');
+        var dt = inp ? inp.value : '';
+        if (!c) return;
+        if (!dt){ showToast('Escolha a data em que a fatura foi paga.', true); return; }
+        if (dt < c.data){ showToast('A fatura não pode ser paga antes da data da compra.', true); return; }
+        if (dt > todayISO()){ showToast('A data do pagamento não pode ser no futuro.', true); return; }
+        marcarFatura(id, dt);
+      });
+    });
+    root.querySelectorAll('[data-fatura-desfazer]').forEach(function(btn){
+      btn.addEventListener('click', function(){ marcarFatura(btn.getAttribute('data-fatura-desfazer'), ''); });
     });
     root.querySelectorAll('[data-edit-despesa]').forEach(function(btn){
       btn.addEventListener('click', function(){ editingDespesa = btn.getAttribute('data-edit-despesa'); activeTab='saidas'; paint(); window.scrollTo(0,0); });
@@ -5211,6 +5321,10 @@ window.initGerencial = async function initGerencial(){
     h += '<div class="mod-item"><span class="txt">Entrada desse mês (caixa real)</span><span class="mod-tag">' + brl(c.entradaReal) + '</span></div>';
     h += campo('ger-compras', 'Compras desse mês', dados.compras_mes);
     h += '<div class="mod-item"><span class="txt">Saída — compras desse mês</span><span class="mod-tag grave">-' + brl(n(dados.compras_mes)) + '</span></div>';
+    var cartaoG = resumoCartaoMes(mesSel);
+    if (cartaoG.temAlgo){
+      h += '<div class="mod-aviso"><b>Cartão de crédito</b> (compras do Lançamento diário): compras no cartão neste mês ' + brl(cartaoG.custoMes) + ' — só saem da conta quando a fatura é paga. Faturas pagas neste mês: ' + brl(cartaoG.faturasPagas) + '. Ainda sem fatura paga até o fim do mês: ' + brl(cartaoG.aberto) + '. Para o saldo em conta, o valor de "Compras desse mês" é o que saiu das contas: <b>' + brl(cartaoG.saiuDaConta) + '</b> (compras pagas na conta + faturas pagas no mês).</div>';
+    }
     h += '<div class="mod-item"><span class="txt">Participação Ramon / Anai</span><span class="mod-tag">' + brl(c.supRamon) + ' / ' + brl(c.supAnai) + '</span></div>';
     h += '<div class="mod-item"><span class="txt"><b>Saldo em conta</b></span><span class="mod-tag' + (c.saldoConta>=0?' ok':' grave') + '"><b>' + brl(c.saldoConta) + '</b></span></div>';
     h += '</div>';

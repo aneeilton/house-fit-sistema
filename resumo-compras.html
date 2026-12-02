@@ -459,7 +459,7 @@
       h += '<div class="card"><table class="tabela-detalhe"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>';
       lista.forEach(function(c){
         total += Number(c.valor)||0;
-        h += '<tr><td>' + esc(c.data ? c.data.split('-').reverse().join('/') : '—') + '</td><td>' + esc(c.descricao||'') + '</td><td>' + brl(c.valor) + '</td></tr>';
+        h += '<tr><td>' + esc(c.data ? c.data.split('-').reverse().join('/') : '—') + '</td><td>' + esc(c.descricao||'') + (c.pago_com === 'cartao' ? ' <span style="color:var(--muted);font-size:12px">(cartão — ' + (c.fatura_paga_em ? 'fatura paga em ' + c.fatura_paga_em.split('-').reverse().join('/') : 'fatura em aberto') + ')</span>' : '') + '</td><td>' + brl(c.valor) + '</td></tr>';
       });
       h += '<tr class="total"><td colspan="2">Total</td><td>' + brl(total) + '</td></tr>';
       h += '</tbody></table></div>';
