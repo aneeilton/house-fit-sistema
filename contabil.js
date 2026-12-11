@@ -263,6 +263,7 @@ window.initContabil = async function initContabil(){
   }
   function publicarAvisos(){
     try {
+      var th_ = termometro(); window._contabilTermo = { sc: th_.sc, lv: th_.lv };
       window._contabilAvisos = pendencias().slice(0,4).map(function(p){ return { txt:'Contábil: ' + p[1], pri: p[0] === 'ba' ? 2 : 4 }; });
       if (window.repaintInicio) window.repaintInicio();
     } catch(e){}
