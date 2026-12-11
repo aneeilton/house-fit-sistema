@@ -3219,7 +3219,7 @@ window.initFinanceiro = async function initFinanceiro(){
           + '<td style="text-align:left;">' + escapeHtml(e.categoria) + '</td>'
           + '<td style="text-align:left;">' + escapeHtml(e.descricao) + '</td>'
           + '<td>' + fmtBRL(e.valor) + '</td>'
-          + '<td><div class="row-actions"><button type="button" class="link-btn" data-edit-despesa="' + e.id + '">editar</button>'
+          + '<td><div class="row-actions">' + (e.categoria === 'Folha de pessoal' ? '<button type="button" class="link-btn doc-btn" data-recibo-despesa="' + e.id + '" title="Recibo de pagamento para assinar">recibo</button><button type="button" class="link-btn doc-btn" data-espelho-despesa="' + e.id + '" title="Espelho de ponto do mês para assinar">ponto</button>' : '') + '<button type="button" class="link-btn" data-edit-despesa="' + e.id + '">editar</button>'
           + '<button type="button" class="link-btn danger" data-del-despesa="' + e.id + '">excluir</button></div></td>'
           + '</tr>';
       });
@@ -3567,6 +3567,14 @@ window.initFinanceiro = async function initFinanceiro(){
     });
     root.querySelectorAll('[data-fatura-desfazer]').forEach(function(btn){
       btn.addEventListener('click', function(){ marcarFatura(btn.getAttribute('data-fatura-desfazer'), ''); });
+    });
+    root.querySelectorAll('[data-recibo-despesa],[data-espelho-despesa]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var id = btn.getAttribute('data-recibo-despesa') || btn.getAttribute('data-espelho-despesa');
+        var d = STATE.despesas.filter(function(x){ return String(x.id) === String(id); })[0];
+        if (!window.contabilDocDespesa){ alert('A parte contábil ainda está carregando. Tente de novo em instantes.'); return; }
+        window.contabilDocDespesa(d, btn.hasAttribute('data-recibo-despesa') ? 'recibo' : 'espelho');
+      });
     });
     root.querySelectorAll('[data-edit-despesa]').forEach(function(btn){
       btn.addEventListener('click', function(){ editingDespesa = btn.getAttribute('data-edit-despesa'); activeTab='saidas'; paint(); window.scrollTo(0,0); });
