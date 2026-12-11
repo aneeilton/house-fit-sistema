@@ -1,0 +1,590 @@
+/* ==================================================================
+   CONTÁBIL — parte contábil da House Fit, ligada à Pontual Contabilidade
+   1. Jornada 5x2 (42h) com as regras da CLT, por colaborador CLT/estágio
+   2. Espelho de ponto por exceção (faltas, atestados, atrasos, extras)
+   3. Agenda de obrigações (salário, eSocial, FGTS, INSS, DAS, 13º, férias, ASO)
+   4. Vendas x notas (usa os lançamentos de Planos/Suplementos e as notas do Gerencial)
+   5. Fechamento do mês: PDF para a Pontual + resumo no painel do escritório
+   Tabelas: contabil_func, contabil_ocorrencias, contabil_obrigacoes, contabil_config
+   Lê (sem alterar): colaboradores, escala_mensal, gerencial_mensal, LANCAMENTOS.
+   Expõe window._contabilAvisos para a tela Início.
+   ================================================================== */
+window.initContabil = async function initContabil(){
+  'use strict';
+  var box = document.getElementById('mod-contabil');
+  if (!box) return;
+  var sb = window.sb;
+
+  var EMPRESA = 'House Fit';
+  var OFFICE = { nome:'Pontual Contabilidade', curto:'Pontual', whats:'5575999511407', email:'deborahpontualcontabilidade@gmail.com', prazo:25 };
+  var PAINEL = { url:'https://wpviywngfxfwydxzdtos.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indwdml5d25nZnhmd3lkeHpkdG9zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNjYzNDksImV4cCI6MjEwNDY0MjM0OX0.Tf2nwafl3AxeRL6gpBKeTr8F6iQy3Krrc85kRs07cIg' };
+  var LEI = { i42:'2026-12-11', i40:'2027-12-16' };
+  var PISO = 1621;
+  var DOW = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+  var DOWL = ['segunda','terça','quarta','quinta','sexta','sábado','domingo'];
+  var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  var OC = { falta:'Falta', atestado:'Atestado', atraso:'Atraso', saida:'Saída antes', extra:'Hora extra', folga:'Folga combinada', feriado:'Trabalhou no feriado' };
+  var VINC = { clt:'CLT', estagio:'Estágio' };
+
+  var S = { col:[], fun:{}, oc:[], obr:{}, cfg:{}, ger:null, escM:null, aba:'resumo', sel:null, ym: window.mesGlobal || hojeISO().slice(0,7), conf:{}, painelNome:'' };
+
+  /* ---------------- utilidades ---------------- */
+  function hojeISO(){ var d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function n(v){ var x = parseFloat(v); return isNaN(x) ? 0 : x; }
+  function p2(x){ return String(x).padStart(2,'0'); }
+  function dk(d){ return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()); }
+  function pd(s){ var a = String(s).slice(0,10).split('-').map(Number); return new Date(a[0], a[1]-1, a[2]); }
+  function addD(d,k){ var x = new Date(d); x.setDate(x.getDate()+k); return x; }
+  function addM(d,k){ var x = new Date(d); x.setMonth(x.getMonth()+k); return x; }
+  function fd(d){ return p2(d.getDate()) + '/' + p2(d.getMonth()+1); }
+  function fdl(d){ return p2(d.getDate()) + '/' + p2(d.getMonth()+1) + '/' + d.getFullYear(); }
+  function wd(d){ return (d.getDay()+6)%7; } /* 0 = segunda */
+  function toM(t){ if (!t) return null; var a = String(t).split(':'); return (+a[0])*60 + (+a[1]||0); }
+  function hh(m){ m = ((m%1440)+1440)%1440; return p2(Math.floor(m/60)) + ':' + p2(m%60); }
+  function fH(m){ m = Math.round(m); var s = m < 0 ? '-' : ''; m = Math.abs(m); var h = Math.floor(m/60), r = m%60; return s + (r ? h + 'h' + p2(r) : h + 'h'); }
+  function brl(v){ return (v == null ? 0 : v).toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
+  function brl0(v){ return (v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL', maximumFractionDigits:0 }); }
+  function norm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim(); }
+  function uid(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  function ymOf(d){ return d.getFullYear() + '-' + p2(d.getMonth()+1); }
+  function T0(){ var d = new Date(); d.setHours(0,0,0,0); return d; }
+  function limitOn(d){ return d >= pd(LEI.i40) ? 40 : d >= pd(LEI.i42) ? 42 : 44; }
+
+  /* ---------------- feriados e dias úteis ---------------- */
+  function pascoa(y){ var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),x=h+l-7*m+114; return new Date(y,Math.floor(x/31)-1,x%31+1); }
+  var HC = {};
+  function natHol(y){ if (HC[y]) return HC[y]; var o = {};
+    [['01-01','Confraternização Universal'],['04-21','Tiradentes'],['05-01','Dia do Trabalho'],['09-07','Independência'],['10-12','Nossa Senhora Aparecida'],['11-02','Finados'],['11-15','Proclamação da República'],['11-20','Consciência Negra'],['12-25','Natal']].forEach(function(p){ o[y+'-'+p[0]] = p[1]; });
+    o[dk(addD(pascoa(y),-2))] = 'Sexta-feira Santa'; return HC[y] = o; }
+  function feriadoMes(k){ var f = ((S.escM && S.escM.feriados) || []).filter(function(x){ return x.data === k; })[0]; return f || null; }
+  function holiday(d){ var k = dk(d), fm = feriadoMes(k); if (fm) return fm.nome || 'Feriado'; return natHol(d.getFullYear())[k] || null; }
+  function util(d, sab){ return wd(d) < (sab ? 6 : 5) && !natHol(d.getFullYear())[dk(d)]; }
+  function antecipa(d){ var g = 0; while (!util(d) && g++ < 10) d = addD(d,-1); return d; }
+  function nthUtil(y,m,k){ var d = new Date(y,m,1), c = 0; for (var g = 0; g < 40; g++){ if (util(d,true) && ++c === k) return d; d = addD(d,1); } return d; }
+
+  /* ---------------- jornada ---------------- */
+  function dia(j){ return j && j.e1 && j.s2 ? j : null; }
+  function almoco(j){ return (j && j.s1 && j.e2) ? toM(j.e2) - toM(j.s1) : 0; }
+  function span(j){ var a = toM(j.e1), b = toM(j.s2); if (b <= a) b += 1440; return b - a; }
+  function work(j){ j = dia(j); return j ? span(j) - almoco(j) : 0; }
+  function jornada(c){ var f = S.fun[c.id]; return (f && Array.isArray(f.jornada)) ? f.jornada : []; }
+  function sabRodizio(c){ var f = S.fun[c.id]; return !!(f && f.dados && f.dados.sab_rodizio); }
+  function semanaMin(c){ return jornada(c).reduce(function(a,j,i){ return a + (i === 5 && sabRodizio(c) ? 0 : work(j)); }, 0); }
+  function emFolha(c){ return c.ativo !== false && (c.vinculo === 'clt' || c.vinculo === 'estagio') && !(c.demissao && c.demissao < S.ym + '-01'); }
+  function equipe(){ return S.col.filter(emFolha).sort(function(a,b){ return a.nome.localeCompare(b.nome); }); }
+  function primeiro(nm){ return String(nm||'').split(' ')[0]; }
+  function bate(nomeEscala, c){ var a = norm(nomeEscala), b = norm(c.nome); if (!a) return false; return a === b || b.indexOf(a + ' ') === 0 || norm(primeiro(c.nome)) === a || a.replace(/l+/g,'l') === norm(primeiro(c.nome)).replace(/l+/g,'l'); }
+  function sabadoEscalado(c, k){ var s = ((S.escM && S.escM.sabados) || []).filter(function(x){ return x.data === k; })[0]; return !!(s && (bate(s.salao, c) || bate(s.recepcao, c))); }
+  function feriadoTrabalha(c, k){ var f = feriadoMes(k); return !!(f && !f.fechado && (bate(f.trabalha, c) || bate(f.trabalha2, c))); }
+
+  function regras(c){
+    var R = [], J = jornada(c), est = c.vinculo === 'estagio', L = limitOn(T0()), bad = function(t){ R.push(['ba',t]); }, warn = function(t){ R.push(['wa',t]); };
+    var G = {}, gp = function(l, lb, m){ var k = l + '|' + m; (G[k] = G[k] || []).push(lb); };
+    var total = 0, noite = false, dias = 0, f = S.fun[c.id] || {};
+    if (!J.some(dia)){ warn('Jornada não cadastrada. Sem ela não dá para gerar o espelho de ponto.'); }
+    J.forEach(function(j, i){
+      j = dia(j); if (!j) return; var w = work(j), al = almoco(j), lb = DOW[i];
+      if (!(i === 5 && sabRodizio(c))){ total += w; dias++; }
+      if ((j.s1 && !j.e2) || (!j.s1 && j.e2)) gp('ba', lb, 'falta uma das batidas do almoço (saída ou retorno).');
+      if (j.s1 && j.e2){ var a = toM(j.e1), s = toM(j.s1), r = toM(j.e2), b = toM(j.s2); if (!(a < s && s < r && r < b)) gp('ba', lb, 'as 4 batidas estão fora de ordem (entrada, saída almoço, retorno, saída).'); }
+      if (est){ if (w > 360) gp('ba', lb, fH(w) + ' de estágio. O máximo é 6h por dia (Lei 11.788, art. 10).'); }
+      else if (w > 600) gp('ba', lb, fH(w) + ' de trabalho. O máximo é 10h por dia, já com hora extra (CLT art. 59).');
+      else if (w > 480) gp('wa', lb, fH(w) + ' passa de 8h: só vale com acordo de compensação de horas por escrito.');
+      if (!est){
+        if (w > 360){ if (al < 60) gp('ba', lb, (al ? 'almoço de ' + al + ' min' : 'sem almoço') + '. Acima de 6h o mínimo é 1h (CLT art. 71).'); else if (al > 120) gp('wa', lb, 'almoço acima de 2h só com acordo escrito (CLT art. 71).'); }
+        else if (w > 240 && al < 15) gp('ba', lb, 'de 4h a 6h de trabalho precisa de 15 min de intervalo (CLT art. 71, §1º).');
+      }
+      var e = toM(j.e1), sa = e + span(j); if (e < 300 || sa > 1320) noite = true;
+    });
+    Object.keys(G).forEach(function(k){ var p = k.split('|'); R.push([p[0], G[k].join(', ') + ': ' + p[1]]); });
+    if (!est && J.some(dia)){
+      if (dias !== 5) bad(dias + (dias === 1 ? ' dia fixo' : ' dias fixos') + ' de trabalho. Na 5x2 são 5 dias de trabalho e 2 folgas remuneradas.');
+      if (sabRodizio(c) && dias >= 5) warn('Trabalha em sábados alternados: na semana em que trabalhar no sábado, dê folga em outro dia, senão vira 6 dias (fora da 5x2).');
+      J.forEach(function(j, i){ j = dia(j); if (!j) return; var nx = dia(J[(i+1)%7]); if (!nx) return; var fim = toM(j.e1) + span(j), rr = 1440 + toM(nx.e1) - fim; if (rr < 660) bad('De ' + DOW[i] + ' para ' + DOW[(i+1)%7] + ': só ' + fH(rr) + ' de descanso. O mínimo entre jornadas é 11h (CLT art. 66).'); });
+    }
+    var limS = est ? 30 : L;
+    if (total > limS*60) bad('Semana de ' + fH(total) + '. O limite ' + (est ? 'do estágio é 30h' : 'hoje é ' + L + 'h') + ' por semana.');
+    else if (!est && total > 40*60) warn('Semana de ' + fH(total) + '. Em ' + fdl(pd(LEI.i40)) + ' o limite cai para 40h.');
+    if (dia(J[6])) warn('Trabalha no domingo. Uma das folgas deve ser de preferência no domingo (pelo menos 1 a cada 3 semanas).');
+    if (noite) warn('Trabalha entre 22h e 5h: paga adicional noturno de 20% e a hora noturna conta 52min30s (CLT art. 73).');
+    if (!est){
+      var prop = PISO * Math.min(1, total / (L*60));
+      if (!f.salario) warn('Salário não informado: a ' + OFFICE.curto + ' precisa dele para a folha.');
+      else if (total && n(f.salario) < prop - 0.5) bad('Salário de ' + brl(f.salario) + ' abaixo do mínimo para ' + fH(total) + ' semanais (' + brl(prop) + ').');
+    } else {
+      if (!f.salario) warn('Valor da bolsa não informado.');
+      warn('Estágio: precisa de termo de compromisso com a escola, seguro contra acidentes e recesso de 30 dias por ano (Lei 11.788).');
+    }
+    if (!f.cpf) warn('CPF não informado: a ' + OFFICE.curto + ' precisa dele para o eSocial.');
+    if (!c.contrato_assinado && !est) warn('Contrato de trabalho não marcado como assinado (aba Equipe).');
+    if (c.aso_valido_ate && c.aso_valido_ate < hojeISO()) bad('Exame periódico (ASO) vencido em ' + fdl(pd(c.aso_valido_ate)) + '.');
+    return R.filter(function(r){ return r[0] === 'ba'; }).concat(R.filter(function(r){ return r[0] !== 'ba'; }));
+  }
+  function nivel(R){ return R.some(function(r){ return r[0] === 'ba'; }) ? 'ba' : R.length ? 'wa' : 'ok'; }
+
+  /* ---------------- espelho de ponto ---------------- */
+  function espelho(c, ym){
+    var y = +ym.slice(0,4), m = +ym.slice(5,7)-1, N = new Date(y,m+1,0).getDate(), J = jornada(c), rows = [];
+    var t = { prev:0, trab:0, extra:0, atraso:0, faltas:0, atest:0, fer:0, ferTrab:0, dias:0 }, sem = {};
+    var adm = c.admissao ? pd(c.admissao) : null, dem = c.demissao ? pd(c.demissao) : null;
+    for (var d0 = 1; d0 <= N; d0++){
+      var d = new Date(y,m,d0), k = dk(d), i = wd(d), j = dia(J[i]), hol = holiday(d), fm = feriadoMes(k);
+      var os = S.oc.filter(function(o){ return o.colaborador_id === c.id && o.data === k; });
+      var r = { d:d, k:k, j:null, prev:0, trab:0, lab:'', off:false, os:os };
+      if ((adm && d < adm) || (dem && d > dem)){ r.lab = adm && d < adm ? 'Antes da admissão' : 'Desligado'; r.off = true; rows.push(r); continue; }
+      if (i === 5 && sabRodizio(c)) j = sabadoEscalado(c, k) ? j : null;
+      if (hol && fm && fm.fechado){ r.lab = 'Feriado · academia fechada'; r.off = true; t.fer++; j = null; }
+      else if (hol && !feriadoTrabalha(c, k)){ if (j){ r.lab = 'Feriado · ' + hol; r.off = true; t.fer++; } j = null; }
+      else if (hol && feriadoTrabalha(c, k)){ r.lab = 'Trabalha no feriado (' + hol + ')'; t.ferTrab++; if (!j){ var hor = String(fm.horario||'').match(/(\d{1,2}):(\d{2}).*?(\d{1,2}):(\d{2})/); j = hor ? { e1:p2(hor[1])+':'+hor[2], s2:p2(hor[3])+':'+hor[4] } : null; } }
+      if (!j && !r.lab){ r.lab = 'Folga'; r.off = true; }
+      if (j){ r.j = j; r.prev = r.trab = work(j); }
+      var ex = os.filter(function(o){ return o.tipo === 'falta' || o.tipo === 'atestado' || o.tipo === 'folga'; })[0];
+      if (ex && r.prev){ r.lab = OC[ex.tipo] + (ex.obs ? ' · ' + ex.obs : ''); r.trab = 0; r.j = null; r.off = true; if (ex.tipo === 'falta') t.faltas++; if (ex.tipo === 'atestado') t.atest++; }
+      else os.forEach(function(o){ var mn = +o.minutos || 0;
+        if ((o.tipo === 'atraso' || o.tipo === 'saida') && r.prev){ r.trab -= mn; t.atraso += mn; r.lab = (r.lab ? r.lab + ' · ' : '') + OC[o.tipo] + ' ' + fH(mn); }
+        if (o.tipo === 'extra' || o.tipo === 'feriado'){ r.trab += mn; t.extra += mn; r.off = false; r.lab = (r.lab && r.lab !== 'Folga' ? r.lab + ' · ' : (r.prev ? '' : 'Trabalhou na folga · ')) + 'Extra ' + fH(mn); }
+      });
+      if (r.trab > 0){ var sk = dk(addD(d, -i)); sem[sk] = (sem[sk] || 0) + 1; }
+      if (r.prev) t.dias++;
+      t.prev += r.prev; t.trab += Math.max(0, r.trab); rows.push(r);
+    }
+    var seis = Object.keys(sem).filter(function(k){ return sem[k] > 5 && c.vinculo === 'clt'; });
+    return { rows:rows, t:t, seis:seis };
+  }
+
+  /* ---------------- obrigações ---------------- */
+  function agendaMes(ym){
+    var y = +ym.slice(0,4), m = +ym.slice(5,7)-1, pm = MES[(m+11)%12], comp = ymOf(new Date(y,m-1,1)), L = [], rg = S.cfg.regime || 'simples';
+    function add(k, d, t, sub){ L.push({ k:k, d:d, t:t, sub:sub }); }
+    add('sal:'+ym, nthUtil(y,m,5), 'Pagar salários', 'Folha de ' + pm + '. Prazo: 5º dia útil (sábado conta)');
+    add('esoc:'+comp, antecipa(new Date(y,m,15)), 'eSocial: fechar a folha', 'Competência ' + pm + '. A ' + OFFICE.curto + ' envia com o que você mandou');
+    add('fgts:'+comp, antecipa(new Date(y,m,20)), 'Pagar o FGTS', 'Guia do FGTS Digital de ' + pm + ', enviada pela ' + OFFICE.curto);
+    add('inss:'+comp, antecipa(new Date(y,m,20)), 'Pagar INSS e IRRF', 'DARF da DCTFWeb de ' + pm + ', enviado pela ' + OFFICE.curto);
+    if (rg === 'mei') add('das:'+comp, antecipa(new Date(y,m,20)), 'Pagar o DAS-MEI', 'Valor fixo, competência ' + pm);
+    else if (rg === 'presumido') add('das:'+comp, antecipa(new Date(y,m,25)), 'Impostos do Lucro Presumido', 'PIS e COFINS de ' + pm + '. Guias da ' + OFFICE.curto);
+    else add('das:'+comp, antecipa(new Date(y,m,20)), 'DAS do Simples Nacional', 'Competência ' + pm + '. A ' + OFFICE.curto + ' calcula e envia a guia');
+    if (m === 2 && rg === 'simples') add('defis:'+y, antecipa(new Date(y,2,31)), 'DEFIS: declaração anual do Simples', 'A ' + OFFICE.curto + ' entrega. Mande o que ela pedir');
+    if (m === 10) add('13a:'+y, antecipa(new Date(y,10,30)), '13º salário: 1ª parcela', 'Metade do salário, sem descontos');
+    if (m === 11) add('13b:'+y, antecipa(new Date(y,11,20)), '13º salário: 2ª parcela', 'Com desconto de INSS e IRRF. As guias do 13º vencem junto');
+    if (m === 1) add('inf:'+y, antecipa(new Date(y,2,0)), 'Informe de rendimentos', 'Entregar a cada funcionário (ano anterior)');
+    add('fech:'+ym, antecipa(new Date(y,m,Math.min(OFFICE.prazo, new Date(y,m+1,0).getDate()))), 'Enviar o fechamento à ' + OFFICE.curto, 'Ponto, folha, vendas, notas e despesas de ' + MES[m]);
+    add('vt:'+ym, antecipa(new Date(y,m+1,0)), 'Entregar vale-transporte', 'VT de ' + MES[(m+1)%12] + ' para quem optou');
+    [['i42','Começa a 5x2 com 42h','Limite semanal cai de 44h para 42h, com 2 folgas remuneradas'],['i40','Limite cai para 40h','Última etapa do fim da escala 6x1']].forEach(function(x){ var d = pd(LEI[x[0]]); if (ymOf(d) === ym) add('lei:'+x[0], d, x[1], x[2]); });
+    equipe().forEach(function(c){
+      var a = c.admissao ? pd(c.admissao) : null, f = S.fun[c.id] || {}, dd = f.dados || {}, nm = primeiro(c.nome);
+      if (a && c.vinculo === 'clt'){
+        [[44,'45','renove até 90 dias ou encerre'],[89,'90','efetive ou encerre']].forEach(function(x){ var d = addD(a, x[0]); if (ymOf(d) === ym) add('exp'+x[1]+':'+c.id, d, 'Experiência: fim dos ' + x[1] + ' dias', c.nome + ': ' + x[2] + '. Avise a ' + OFFICE.curto); });
+        var base = dd.ferias_ate ? pd(dd.ferias_ate) : a, lim = addD(addM(base,24),-1), marcar = addD(lim,-60);
+        if (addM(base,12) <= addD(T0(),120)){
+          if (ymOf(marcar) === ym || (marcar < pd(ym+'-01') && lim >= pd(ym+'-01'))) add('ferm:'+c.id+':'+dk(lim), marcar < pd(ym+'-01') ? pd(ym+'-01') : marcar, 'Marcar as férias', nm + ': prazo vence em ' + fdl(lim) + '. Avise com 30 dias de antecedência');
+          if (ymOf(lim) === ym) add('ferl:'+c.id+':'+dk(lim), lim, 'Prazo final das férias', nm + ': depois desta data, paga em dobro (CLT art. 137)');
+        }
+      }
+      if (c.aso_valido_ate){ var v = pd(c.aso_valido_ate); if (ymOf(v) === ym || (v < pd(ym+'-01') && ym === hojeISO().slice(0,7))) add('aso:'+c.id+':'+c.aso_valido_ate, v, 'Exame periódico (ASO)', c.nome + ': ' + (v < T0() ? 'vencido' : 'vence') + ' em ' + fdl(v) + '. Confira o PCMSO');
+      }
+    });
+    return L.sort(function(a,b){ return a.d - b.d || a.t.localeCompare(b.t); });
+  }
+  function feito(k){ return !!S.obr[k]; }
+
+  /* ---------------- vendas x notas ---------------- */
+  function vendas(ym){
+    var LA = window.LANCAMENTOS || {}, P = (LA.planos||[]).filter(function(x){ return String(x.data).slice(0,7) === ym; }), U = (LA.suplementos||[]).filter(function(x){ return String(x.data).slice(0,7) === ym; });
+    var sum = function(L, f){ return L.reduce(function(a,x){ return a + n(f(x)); }, 0); };
+    var g = S.ger || {};
+    var nexfit = g.nf_nexfitpay != null ? n(g.nf_nexfitpay) : sum(P, function(x){ return x.entradaNextfitPay; });
+    var r = {
+      planos: sum(P, function(x){ return n(x.dinheiro)+n(x.credito)+n(x.debito)+n(x.pixC6)-n(x.estornos); }) + nexfit,
+      plataformas: sum(P, function(x){ return x.entradaTotalPass; }),
+      sup: sum(U, function(x){ return n(x.dinheiro)+n(x.pix)+n(x.cartao)+n(x.crediario); }),
+      cartao: sum(P, function(x){ return n(x.credito)+n(x.debito); }) + sum(U, function(x){ return x.cartao; }) + nexfit,
+      dinheiro: sum(P, function(x){ return x.dinheiro; }) + sum(U, function(x){ return x.dinheiro; }),
+      transf: sum(P, function(x){ return x.pixC6; }) + sum(U, function(x){ return x.pix; }),
+      crediario: sum(U, function(x){ return x.crediario; }),
+      estornos: sum(P, function(x){ return x.estornos; }),
+      notasPlanos: n(g.nf_notas_planos), notasSup: n(g.nf_notas_suplementos), temNotas: g.nf_notas_planos != null || g.nf_notas_suplementos != null,
+      lancs: P.length + U.length
+    };
+    r.vendido = r.planos + r.plataformas + r.sup;
+    r.recebido = r.cartao + r.dinheiro + r.transf + r.crediario + r.plataformas - r.estornos;
+    r.notas = r.notasPlanos + r.notasSup;
+    r.falta = (r.cartao) - r.notas;
+    var A = [];
+    if (!r.lancs) A.push(['wa','Nenhuma venda lançada em ' + MES[+ym.slice(5,7)-1], 'Lance o caixa em Caixa → Lançar']);
+    else {
+      if (!r.notas) A.push(['ba','Nenhuma nota fiscal registrada no mês', 'Informe as notas emitidas de Planos e Suplementos na aba Gerencial']);
+      else if (r.falta > 1) A.push(['ba','Faltam ' + brl(r.falta) + ' em notas', 'Cartão (Infinity + NexfitPay) soma ' + brl(r.cartao) + ' e as notas somam ' + brl(r.notas) + '. O Fisco cruza as maquininhas com as notas']);
+      if (r.notas && r.transf + r.cartao > r.notas * 1.5 && r.falta <= 1) A.push(['wa','Pix e cartão bem acima das notas', 'Recebimentos eletrônicos: ' + brl(r.transf + r.cartao) + '. Bancos também informam o Pix à Receita (e-Financeira)']);
+      if (r.crediario > 0) A.push(['wa','Crediário de ' + brl(r.crediario) + ' no mês', 'Venda no crediário também precisa de nota no momento da venda']);
+    }
+    r.alertas = A; r.lv = A.some(function(a){ return a[0] === 'ba'; }) ? 'ba' : A.length ? 'wa' : 'ok';
+    r.aliq = n(S.cfg.aliquota); r.imposto = r.aliq ? r.notas * r.aliq / 100 : null;
+    return r;
+  }
+  function despesasMes(ym){
+    var D = ((window.LANCAMENTOS||{}).despesas||[]).filter(function(x){ return String(x.data).slice(0,7) === ym; }), cat = {};
+    D.forEach(function(x){ cat[x.categoria || 'Outros'] = (cat[x.categoria || 'Outros'] || 0) + n(x.valor); });
+    return { total: D.reduce(function(a,x){ return a + n(x.valor); }, 0), qtd: D.length, cat: cat };
+  }
+
+  /* ---------------- termômetro e pendências ---------------- */
+  function enviosMes(ym){ return (S.cfg.envios || []).filter(function(e){ return e.mes === ym; }); }
+  function passos(ym){
+    var eq = equipe(), V = vendas(ym), D = despesasMes(ym), A = agendaMes(ym), hoje = T0();
+    return [
+      { k:'jornada', t:'Jornadas conferidas', ok: eq.length > 0 && eq.every(function(c){ return jornada(c).some(dia) && nivel(regras(c)) !== 'ba'; }), aba:'equipe' },
+      { k:'ponto', t:'Ponto do mês revisado', ok: feito('ponto:'+ym), aba:'ponto' },
+      { k:'notas', t:'Notas batem com as vendas', ok: V.lancs > 0 && V.lv !== 'ba', aba:'vendas' },
+      { k:'despesas', t:'Despesas do mês lançadas', ok: D.qtd > 0, aba:'fechamento' },
+      { k:'obrig', t:'Obrigações em dia', ok: !A.some(function(x){ return !feito(x.k) && x.d < hoje && x.k.indexOf('fech:') !== 0; }), aba:'obrigacoes' }
+    ];
+  }
+  function termometro(){
+    var ym = hojeISO().slice(0,7), eq = equipe(), A = agendaMes(ym), hoje = T0();
+    var late = A.filter(function(x){ return !feito(x.k) && x.d < hoje; });
+    var esc_ = eq.length ? eq.reduce(function(a,c){ return a + ({ok:1,wa:.6,ba:0})[nivel(regras(c))]; }, 0) / eq.length : 1;
+    var obr = 1 - Math.min(1, late.length/3);
+    var prev = ymOf(addM(pd(ym+'-01'),-1)), envPrev = enviosMes(prev).length ? 1 : (pd(ym+'-01') > hoje ? 1 : .4);
+    var V = vendas(ym), fat = !V.lancs ? .6 : ({ok:1,wa:.6,ba:.15})[V.lv];
+    var sc = Math.round(100*(.35*esc_ + .3*obr + .15*envPrev + .2*fat));
+    return { sc:sc, lv: sc >= 85 ? 'ok' : sc >= 60 ? 'wa' : 'ba', late:late, V:V };
+  }
+  function pendencias(){
+    var L = [], ym = hojeISO().slice(0,7), th = termometro();
+    equipe().forEach(function(c){ var R = regras(c), lv = nivel(R); if (lv !== 'ok') L.push([lv, (lv === 'ba' ? 'Corrigir a jornada de ' : 'Conferir a jornada de ') + primeiro(c.nome), R[0][1], 'equipe', c.id]); });
+    th.late.forEach(function(x){ L.push(['ba','Atrasado: ' + x.t, x.sub, 'obrigacoes']); });
+    th.V.alertas.forEach(function(a){ L.push([a[0], a[1], a[2], 'vendas']); });
+    agendaMes(ym).filter(function(x){ var dd = Math.round((x.d - T0())/864e5); return !feito(x.k) && dd >= 0 && dd <= 5; }).forEach(function(x){ L.push(['wa', x.t + (x.d - T0() < 864e5 ? ' hoje' : ' até ' + fd(x.d)), x.sub, 'obrigacoes']); });
+    var prev = ymOf(addM(pd(ym+'-01'),-1));
+    if (!enviosMes(prev).length && pd(ym+'-01') <= T0() && S.cfg.pontual_codigo) L.push(['wa','Fechamento de ' + MES[+prev.slice(5,7)-1] + ' não enviado à ' + OFFICE.curto, 'Abra Contábil → Fechamento', 'fechamento']);
+    if (!S.cfg.pontual_codigo) L.push(['wa','Conecte o painel da ' + OFFICE.curto, 'Digite o código de acesso em Contábil → Fechamento', 'fechamento']);
+    return L.sort(function(a,b){ return (a[0] === 'ba' ? 0 : 1) - (b[0] === 'ba' ? 0 : 1); });
+  }
+  function publicarAvisos(){
+    try {
+      window._contabilAvisos = pendencias().slice(0,4).map(function(p){ return { txt:'Contábil: ' + p[1], pri: p[0] === 'ba' ? 2 : 4 }; });
+      if (window.repaintInicio) window.repaintInicio();
+    } catch(e){}
+  }
+
+  /* ---------------- painel da Pontual ---------------- */
+  async function rpc(fn, args){
+    var r = await fetch(PAINEL.url + '/rest/v1/rpc/' + fn, { method:'POST', headers:{ apikey:PAINEL.key, Authorization:'Bearer ' + PAINEL.key, 'Content-Type':'application/json' }, body: JSON.stringify(args) });
+    if (!r.ok) throw new Error('rpc ' + r.status); return r.json();
+  }
+  function resumoPainel(){
+    var ym = hojeISO().slice(0,7), th = termometro(), eq = equipe(), D = despesasMes(ym), st = passos(ym), y = +ym.slice(0,4), m = +ym.slice(5,7)-1;
+    var last = (S.cfg.envios || []).slice().sort(function(a,b){ return String(b.em).localeCompare(String(a.em)); })[0];
+    return { em: new Date().toISOString(), fonte:'gestao-house', emps:[{
+      id:'house-fit', nome:EMPRESA, cnpj:S.cfg.cnpj || '', regime:S.cfg.regime || 'simples', sc:th.sc, lv:th.lv, func:eq.length,
+      folha: Math.round(eq.reduce(function(a,c){ return a + n((S.fun[c.id]||{}).salario); }, 0)), vendas: th.V.lancs ? Math.round(th.V.vendido) : null, desp: Math.round(D.total),
+      fech:{ k:ym, ok: enviosMes(ym).length > 0, prazo: dk(antecipa(new Date(y,m,Math.min(OFFICE.prazo, new Date(y,m+1,0).getDate())))), passos: st.filter(function(x){ return x.ok; }).length },
+      last: last ? { id:last.id, titulo:last.titulo, em:last.em, conf: (S.conf||{})[last.id] || null } : null,
+      pend: pendencias().length, alertas: pendencias().slice(0,8).map(function(p){ return [p[0], p[1], p[2]]; })
+    }]};
+  }
+  var tPush = null;
+  function agendarPainel(){ if (!S.cfg.pontual_codigo) return; clearTimeout(tPush); tPush = setTimeout(function(){ enviarPainel(false); }, 2500); }
+  async function enviarPainel(avisar){
+    var cod = S.cfg.pontual_codigo; if (!cod) return false;
+    try {
+      var r = await rpc('escala_entrar', { p_codigo: cod });
+      if (!r){ if (avisar) msg('Código da ' + OFFICE.curto + ' não aceito. Peça um novo.'); return false; }
+      S.conf = r.confirmacoes || {}; S.painelNome = r.nome || '';
+      var s = await rpc('escala_salvar', { p_codigo: cod, p_doc: { fonte:'gestao-house', emp:[] }, p_resumo: resumoPainel(), p_versao: r.versao });
+      if (s && s.conflito) s = await rpc('escala_salvar', { p_codigo: cod, p_doc: { fonte:'gestao-house', emp:[] }, p_resumo: resumoPainel(), p_versao: s.versao });
+      return !!(s && s.ok);
+    } catch(e){ if (avisar) msg('Sem conexão com o painel da ' + OFFICE.curto + '.'); return false; }
+  }
+
+  /* ---------------- carga ---------------- */
+  async function carregar(){
+    var ym = S.ym, ini = ym + '-01', fim = dk(new Date(+ym.slice(0,4), +ym.slice(5,7), 0));
+    var rs = await Promise.all([
+      sb.from('colaboradores').select('*').order('nome'),
+      sb.from('contabil_func').select('*'),
+      sb.from('contabil_ocorrencias').select('*').gte('data', ini).lte('data', fim),
+      sb.from('contabil_obrigacoes').select('chave,feito_em'),
+      sb.from('contabil_config').select('*').eq('id',1).maybeSingle(),
+      sb.from('gerencial_mensal').select('*').eq('mes', ym).maybeSingle(),
+      sb.from('escala_mensal').select('*').eq('mes', ym).maybeSingle()
+    ]);
+    if (rs[1].error){ box.innerHTML = '<div class="card"><h3>Contábil</h3><div class="mod-vazio">Não consegui abrir as tabelas da parte contábil (' + esc(rs[1].error.message) + ').</div></div>'; return false; }
+    S.col = rs[0].data || [];
+    S.fun = {}; (rs[1].data || []).forEach(function(f){ S.fun[f.colaborador_id] = f; });
+    S.oc = rs[2].data || [];
+    S.obr = {}; (rs[3].data || []).forEach(function(o){ S.obr[o.chave] = o.feito_em; });
+    S.cfg = rs[4].data || { id:1, envios:[] }; if (!Array.isArray(S.cfg.envios)) S.cfg.envios = [];
+    S.ger = rs[5].data || null; S.escM = rs[6].data || null;
+    return true;
+  }
+  async function salvarCfg(patch){ Object.keys(patch).forEach(function(k){ S.cfg[k] = patch[k]; }); var r = await sb.from('contabil_config').upsert(Object.assign({ id:1, atualizado_em: new Date().toISOString() }, patch)); return !r.error; }
+  function msg(t){ var e = document.getElementById('ct-msg'); if (e){ e.textContent = t; clearTimeout(e._t); e._t = setTimeout(function(){ e.textContent = ''; }, 5000); } }
+
+  /* ---------------- telas ---------------- */
+  var CSS = '<style id="ct-css">'
+    + '#mod-contabil .ct-th{display:flex;align-items:center;gap:14px;cursor:pointer}#mod-contabil .ct-bar{flex:1;height:10px;border-radius:99px;background:var(--grid);overflow:hidden}#mod-contabil .ct-bar i{display:block;height:100%;border-radius:99px}'
+    + '#mod-contabil .ct-sc{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}#mod-contabil .ct-lv{font-size:13px;font-weight:700}'
+    + '#mod-contabil .ct-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}#mod-contabil .ct-card{cursor:pointer;border-top:4px solid var(--series-1)}#mod-contabil .ct-card .v{font-size:22px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}#mod-contabil .ct-card .s{font-size:12px;color:var(--muted)}'
+    + '#mod-contabil .ct-rl{display:flex;gap:8px;font-size:13px;padding:5px 0;line-height:1.4}#mod-contabil .ct-rl:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--warning)}#mod-contabil .ct-rl.ba:before{background:var(--critical)}#mod-contabil .ct-rl.ok:before{background:var(--good)}'
+    + '#mod-contabil .ct-jg{display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr)) 92px;gap:6px;align-items:center;font-size:13px}#mod-contabil .ct-jg input{padding:7px 4px;font-size:14px;text-align:center}#mod-contabil .ct-jg .h{font-size:11px;color:var(--muted);text-align:center}#mod-contabil .ct-jg .w{font-size:11.5px;color:var(--muted);line-height:1.25}'
+    + '#mod-contabil .ct-conf{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}#mod-contabil .ct-conf .eq{align-self:center;font-size:22px;font-weight:700;text-align:center}#mod-contabil .ct-conf .mod-item{font-size:13.5px}'
+    + '#mod-contabil .ct-esp{width:100%;border-collapse:collapse;font-size:12.5px}#mod-contabil .ct-esp td,#mod-contabil .ct-esp th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}#mod-contabil .ct-esp tr.off td{color:var(--muted)}#mod-contabil .ct-esp th{font-size:11px;color:var(--muted);font-weight:600}'
+    + '#mod-contabil .ct-step{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}#mod-contabil .ct-step:first-child{border-top:0}#mod-contabil .ct-step b.ck{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none;background:var(--grid);color:var(--muted)}#mod-contabil .ct-step.ok b.ck{background:var(--good);color:#fff}'
+    + '#mod-contabil .ct-jg input::-webkit-calendar-picker-indicator{display:none}'
+    + '@media(max-width:640px){#mod-contabil .ct-jg input{font-size:13px;padding:7px 2px}#mod-contabil .ct-conf{grid-template-columns:1fr}#mod-contabil .ct-conf .eq{transform:rotate(90deg)}#mod-contabil .ct-jg{grid-template-columns:34px repeat(4,minmax(0,1fr));}#mod-contabil .ct-jg .w{grid-column:2/-1;margin:-2px 0 6px}#mod-contabil .ct-jg .hw{display:none}}'
+    + '</style>';
+  var ABAS = [['resumo','Resumo'],['equipe','Equipe e jornada'],['ponto','Ponto'],['obrigacoes','Obrigações'],['vendas','Vendas x notas'],['fechamento','Fechamento']];
+  function cab(){
+    var meses = []; for (var i = -1; i < 12; i++){ var d = addM(pd(hojeISO().slice(0,7)+'-01'), -i); meses.push(ymOf(d)); }
+    var h = CSS + '<div class="mod-bar"><select class="mod-campo" id="ct-mes" style="max-width:170px">' + meses.map(function(k){ return '<option value="' + k + '"' + (k === S.ym ? ' selected' : '') + '>' + MES[+k.slice(5,7)-1] + ' de ' + k.slice(0,4) + '</option>'; }).join('') + '</select><span class="mod-msg" id="ct-msg"></span></div>';
+    h += '<div class="mod-nomes">' + ABAS.map(function(a){ return '<button class="mod-nome' + (S.aba === a[0] ? ' sel' : '') + '" data-ct-aba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
+    return h;
+  }
+  function rl(R){ return R.length ? R.map(function(r){ return '<div class="ct-rl ' + r[0] + '">' + esc(r[1]) + '</div>'; }).join('') : '<div class="ct-rl ok">Tudo certo com a lei.</div>'; }
+  var LVT = { ok:['Em dia','var(--good)'], wa:['Atenção','var(--warning)'], ba:['Crítico','var(--critical)'] };
+
+  function telaResumo(){
+    var th = termometro(), eq = equipe(), ym = hojeISO().slice(0,7), D = despesasMes(ym), V = th.V, A = agendaMes(ym).filter(function(x){ return !feito(x.k); }), P = pendencias(), L = limitOn(T0());
+    var prox = A.filter(function(x){ return x.d >= T0(); })[0];
+    var h = '<div class="card"><div class="ct-th" data-ct-aba="fechamento"><div><div class="ct-lv" style="color:' + LVT[th.lv][1] + '">' + LVT[th.lv][0] + '</div><div class="cardsub" style="margin:0">Situação contábil da ' + EMPRESA + '</div></div><div class="ct-bar"><i style="width:' + th.sc + '%;background:' + LVT[th.lv][1] + '"></i></div><div class="ct-sc">' + th.sc + '</div></div>';
+    h += '<div class="mod-aviso">Vigente: 5x2 com até ' + L + 'h por semana, 2 folgas remuneradas e sem redução de salário. ' + (L === 42 ? 'Em ' + fdl(pd(LEI.i40)) + ' o limite cai para 40h.' : '') + '</div></div>';
+    h += '<div class="ct-cards">';
+    var ruins = eq.filter(function(c){ return nivel(regras(c)) !== 'ok'; }).length;
+    h += '<div class="card ct-card" data-ct-aba="equipe"><div class="s">Equipe na folha</div><div class="v">' + eq.length + '</div><div class="s">' + (ruins ? ruins + ' com jornada a conferir' : 'jornadas dentro da lei') + '</div></div>';
+    h += '<div class="card ct-card" data-ct-aba="obrigacoes"><div class="s">Próximo prazo</div><div class="v">' + (prox ? fd(prox.d) : '—') + '</div><div class="s">' + (prox ? esc(prox.t) : 'nada pendente') + (th.late.length ? ' · ' + th.late.length + ' atrasada' + (th.late.length > 1 ? 's' : '') : '') + '</div></div>';
+    h += '<div class="card ct-card" data-ct-aba="vendas"><div class="s">Vendas x notas</div><div class="v" style="color:' + LVT[V.lv][1] + '">' + (!V.lancs ? '—' : V.lv === 'ok' ? 'Batendo' : 'Conferir') + '</div><div class="s">' + (V.lancs ? 'Vendido ' + brl0(V.vendido) + ' · notas ' + brl0(V.notas) : 'sem lançamentos') + '</div></div>';
+    h += '<div class="card ct-card" data-ct-aba="fechamento"><div class="s">Fechamento de ' + MES[+ym.slice(5,7)-1] + '</div><div class="v">' + passos(ym).filter(function(x){ return x.ok; }).length + '/5</div><div class="s">' + (enviosMes(ym).length ? 'enviado à ' + OFFICE.curto : 'prazo da ' + OFFICE.curto + ': dia ' + OFFICE.prazo) + ' · despesas ' + brl0(D.total) + '</div></div>';
+    h += '</div>';
+    h += '<div class="card"><h3>O que fazer agora</h3>';
+    if (!P.length) h += '<div class="mod-vazio">Tudo em dia.</div>';
+    P.slice(0,10).forEach(function(p){ h += '<div class="mod-item"><span class="txt"><b>' + esc(p[1]) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(p[2] || '') + '</span></span><span class="mod-tag ' + (p[0] === 'ba' ? 'grave' : 'alerta') + '">' + (p[0] === 'ba' ? 'resolver' : 'atenção') + '</span><button class="mod-mini" style="margin-left:6px" data-ct-aba="' + p[3] + '"' + (p[4] ? ' data-ct-sel="' + esc(p[4]) + '"' : '') + '>ver</button></div>'; });
+    h += '</div>';
+    return h;
+  }
+
+  function telaEquipe(){
+    var eq = equipe(), fora = S.col.filter(function(c){ return c.ativo !== false && !emFolha(c); });
+    var h = '<div class="mod-aviso" style="margin:0 0 10px">Aqui entram só CLT e estágio, que vão para a folha da ' + OFFICE.curto + '. Para cadastrar ou desligar alguém, use a aba Equipe.' + (fora.length ? ' Fora da folha: ' + fora.length + ' (PJ, autônomos e sócios).' : '') + '</div>';
+    if (!eq.length) h += '<div class="card"><div class="mod-vazio">Nenhum colaborador CLT ou estagiário ativo na aba Equipe.</div></div>';
+    eq.forEach(function(c){
+      var R = regras(c), lv = nivel(R), f = S.fun[c.id] || {}, J = jornada(c), aberto = S.sel === c.id, dd = f.dados || {};
+      h += '<div class="card" style="margin-bottom:12px"><div class="mod-item" style="border:0;padding:0;cursor:pointer" data-ct-toggle="' + esc(c.id) + '"><span class="txt"><b>' + esc(c.nome) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(c.cargo || '') + ' · ' + (VINC[c.vinculo] || c.vinculo) + (c.admissao ? ' · desde ' + fdl(pd(c.admissao)) : '') + ' · ' + (J.some(dia) ? fH(semanaMin(c)) + ' por semana' + (sabRodizio(c) ? ' + sábados da escala' : '') : 'sem jornada') + (f.salario ? ' · ' + brl(n(f.salario)) : '') + '</span></span><span class="mod-tag ' + ({ok:'ok',wa:'alerta',ba:'grave'})[lv] + '">' + LVT[lv][0] + '</span></div>';
+      if (!aberto){ h += '<div style="margin-top:8px">' + rl(R.slice(0,2)) + (R.length > 2 ? '<div class="mod-mini" data-ct-toggle="' + esc(c.id) + '">+ ' + (R.length - 2) + ' avisos · editar</div>' : '<div class="mod-mini" data-ct-toggle="' + esc(c.id) + '">editar jornada e salário</div>') + '</div></div>'; return; }
+      h += '<div style="margin-top:12px">' + rl(R) + '</div>';
+      h += '<div class="ger-grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0">'
+        + '<label style="font-size:12px;color:var(--muted)">' + (c.vinculo === 'estagio' ? 'Bolsa (R$)' : 'Salário (R$)') + '<input class="mod-campo" id="ct-sal" inputmode="decimal" value="' + esc(f.salario != null ? String(f.salario).replace('.',',') : '') + '"></label>'
+        + '<label style="font-size:12px;color:var(--muted)">CPF<input class="mod-campo" id="ct-cpf" inputmode="numeric" value="' + esc(f.cpf || '') + '"></label>'
+        + '<label style="font-size:12px;color:var(--muted)">PIS/NIS<input class="mod-campo" id="ct-pis" inputmode="numeric" value="' + esc(f.pis || '') + '"></label>'
+        + '<label style="font-size:12px;color:var(--muted)">Últimas férias até<input class="mod-campo" type="date" id="ct-fer" value="' + esc(dd.ferias_ate || '') + '"></label></div>';
+      h += '<div class="cardsub" style="margin:4px 0 8px">Jornada: as 4 batidas de cada dia (entrada, saída para o almoço, volta do almoço, saída). Deixe o dia vazio na folga.</div>';
+      h += '<div class="ct-jg"><span></span><span class="h">Entrada</span><span class="h">Saída almoço</span><span class="h">Volta almoço</span><span class="h">Saída</span><span class="h hw"></span>';
+      for (var i = 0; i < 7; i++){
+        var j = J[i] || {}, w = work(j), al = almoco(j);
+        h += '<b>' + DOW[i] + '</b>';
+        ['e1','s1','e2','s2'].forEach(function(q){ h += '<input class="mod-campo" type="time" data-ct-j="' + i + ':' + q + '" value="' + esc(j[q] || '') + '">'; });
+        h += '<span class="w" id="ct-w' + i + '">' + (dia(j) ? fH(w) + ' de trabalho' + (al ? ' · ' + fH(al) + ' de almoço' : '') : (i === 5 && sabRodizio(c) ? 'só nos sábados da escala' : 'folga')) + '</span>';
+      }
+      h += '</div>';
+      h += '<div class="mod-linha"><button class="mod-mini" data-ct-rep="1" style="font-weight:600;color:var(--series-1)">Repetir o horário de segunda de terça a sexta</button></div>';
+      h += '<label class="colab-chk" style="display:block;margin-top:8px;font-size:13.5px"><input type="checkbox" id="ct-sabrod"' + (dd.sab_rodizio ? ' checked' : '') + '> Sábado em rodízio: trabalha só nos sábados em que está na Escala do mês (aba Escala)</label>';
+      h += '<div class="mod-linha"><button class="btn-dash" data-ct-salvar="' + esc(c.id) + '">Salvar</button><button class="mod-mini" data-ct-toggle="' + esc(c.id) + '">fechar</button></div></div>';
+    });
+    return h;
+  }
+
+  function telaPonto(){
+    var eq = equipe(), ym = S.ym; if (!S.sel || !eq.some(function(c){ return c.id === S.sel; })) S.sel = eq[0] ? eq[0].id : null;
+    var h = '<div class="mod-nomes">' + eq.map(function(c){ var E = espelho(c, ym); var q = E.t.faltas + E.t.atest + (E.t.extra ? 1 : 0); return '<button class="mod-nome' + (S.sel === c.id ? ' sel' : '') + '" data-ct-sel="' + esc(c.id) + '">' + esc(primeiro(c.nome)) + (q ? '<span class="qt">' + q + '</span>' : '') + '</button>'; }).join('') + '</div>';
+    var c = eq.filter(function(x){ return x.id === S.sel; })[0];
+    if (!c) return h + '<div class="card"><div class="mod-vazio">Nenhum colaborador na folha.</div></div>';
+    var E = espelho(c, ym), t = E.t;
+    h += '<div class="kpis"><div class="kpi"><div class="label">Horas previstas</div><div class="value">' + fH(t.prev) + '</div><div class="foot">' + t.dias + ' dias de trabalho</div></div><div class="kpi"><div class="label">Horas extras</div><div class="value">' + fH(t.extra) + '</div><div class="foot">50% a mais (100% em feriado ou domingo de folga)</div></div><div class="kpi"><div class="label">Faltas e atestados</div><div class="value">' + t.faltas + ' · ' + t.atest + '</div><div class="foot">atrasos: ' + fH(t.atraso) + '</div></div><div class="kpi"><div class="label">Feriados</div><div class="value">' + t.fer + '</div><div class="foot">' + (t.ferTrab ? t.ferTrab + ' trabalhado(s): pagar em dobro ou dar folga' : 'nenhum trabalhado') + '</div></div></div>';
+    if (E.seis.length) h += '<div class="card" style="border-left:4px solid var(--critical);margin-bottom:12px"><div class="ct-rl ba">Semana de ' + E.seis.map(function(k){ return fd(pd(k)); }).join(', ') + ' com 6 dias trabalhados. Na 5x2 são 5 dias: lance uma folga combinada nessa semana.</div></div>';
+    h += '<div class="card" style="margin-bottom:12px"><h3>Lançar ocorrência</h3><div class="cardsub">O ponto segue a jornada cadastrada. Lance só o que fugiu dela: falta, atestado, atraso, hora extra, folga combinada.</div>'
+      + '<div class="mod-linha"><input class="mod-campo" type="date" id="ct-oc-d" value="' + (hojeISO().slice(0,7) === ym ? hojeISO() : ym + '-01') + '" min="' + ym + '-01" max="' + dk(new Date(+ym.slice(0,4), +ym.slice(5,7), 0)) + '" style="max-width:160px">'
+      + '<select class="mod-campo" id="ct-oc-t" style="max-width:190px">' + Object.keys(OC).map(function(k){ return '<option value="' + k + '">' + OC[k] + '</option>'; }).join('') + '</select>'
+      + '<input class="mod-campo" id="ct-oc-m" placeholder="minutos (atraso/extra)" inputmode="numeric" style="max-width:170px"><input class="mod-campo" id="ct-oc-o" placeholder="Observação (ex.: atestado de 1 dia)" style="max-width:240px"><button class="btn-dash" data-ct-addoc="' + esc(c.id) + '">Lançar</button></div></div>';
+    h += '<div class="card"><h3>Espelho de ' + esc(c.nome) + ' · ' + MES[+ym.slice(5,7)-1] + '</h3><div class="cardsub">Ponto por exceção: precisa de acordo individual escrito com o colaborador. Assine e envie no fechamento.</div><div class="scroll-table"><table class="ct-esp"><tr><th>Dia</th><th>Entrada</th><th>Almoço</th><th>Saída</th><th>Horas</th><th>Ocorrência</th></tr>';
+    E.rows.forEach(function(r){
+      var j = r.j;
+      h += '<tr class="' + (r.off ? 'off' : '') + '"><td>' + fd(r.d) + ' ' + DOW[wd(r.d)] + '</td><td>' + (j ? j.e1 : '') + '</td><td>' + (j && j.s1 ? j.s1 + '–' + j.e2 : '') + '</td><td>' + (j ? j.s2 : '') + '</td><td>' + (r.trab > 0 ? fH(r.trab) : '') + '</td><td>' + esc(r.lab) + r.os.map(function(o){ return ' <button class="mod-mini" data-ct-deloc="' + esc(o.id) + '" title="Remover ocorrência">✕ ' + esc(OC[o.tipo]) + '</button>'; }).join('') + '</td></tr>';
+    });
+    h += '</table></div><div class="mod-linha"><label class="colab-chk" style="font-size:13.5px"><input type="checkbox" data-ct-chk="ponto:' + ym + '"' + (feito('ponto:'+ym) ? ' checked' : '') + '> Ponto de ' + MES[+ym.slice(5,7)-1] + ' revisado (todos os colaboradores)</label></div></div>';
+    return h;
+  }
+
+  function telaObrig(){
+    var A = agendaMes(S.ym), hoje = T0(), ok = A.filter(function(x){ return feito(x.k); }).length;
+    var h = '<div class="card"><h3>Obrigações de ' + MES[+S.ym.slice(5,7)-1] + '</h3><div class="cardsub">' + ok + ' de ' + A.length + ' feitas. Marque quando cumprir. As datas já caem no dia útil.</div>';
+    A.forEach(function(x){ var late = !feito(x.k) && x.d < hoje, dd = Math.round((x.d - hoje)/864e5);
+      h += '<div class="mod-item' + (feito(x.k) ? ' feito' : '') + '"><input type="checkbox" data-ct-chk="' + esc(x.k) + '"' + (feito(x.k) ? ' checked' : '') + '><span class="txt"><b>' + esc(x.t) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(x.sub) + '</span></span><span class="mod-tag ' + (feito(x.k) ? 'ok' : late ? 'grave' : dd <= 5 ? 'alerta' : '') + '">' + fd(x.d) + (feito(x.k) ? ' · feito' : late ? ' · atrasado' : dd === 0 ? ' · hoje' : '') + '</span></div>'; });
+    h += '</div>';
+    h += '<div class="card" style="margin-top:12px"><h3>Regime de impostos</h3><div class="cardsub">Define qual guia aparece na agenda e a estimativa do imposto.</div><div class="mod-linha"><select class="mod-campo" id="ct-reg" style="max-width:200px">' + [['simples','Simples Nacional'],['mei','MEI'],['presumido','Lucro Presumido']].map(function(o){ return '<option value="' + o[0] + '"' + ((S.cfg.regime || 'simples') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><input class="mod-campo" id="ct-aliq" placeholder="Alíquota % (da ' + OFFICE.curto + ')" inputmode="decimal" value="' + esc(S.cfg.aliquota != null ? String(S.cfg.aliquota).replace('.',',') : '') + '" style="max-width:190px"><input class="mod-campo" id="ct-cnpj" placeholder="CNPJ" value="' + esc(S.cfg.cnpj || '') + '" style="max-width:200px"><button class="btn-dash" data-ct-cfg="1">Salvar</button></div></div>';
+    return h;
+  }
+
+  function linha(lb, v, b){ return '<div class="mod-item"><span class="txt">' + (b ? '<b>' + lb + '</b>' : lb) + '</span><span class="mod-tag' + (b ? ' ok' : '') + '" style="background:transparent;color:inherit;font-size:13.5px">' + (b ? '<b>' + brl(v) + '</b>' : brl(v)) + '</span></div>'; }
+  function telaVendas(){
+    var V = vendas(S.ym), mm = MES[+S.ym.slice(5,7)-1];
+    var h = '<div class="ct-conf"><div class="card"><h3>Entradas (o que foi vendido)</h3>' + linha('Planos (inclui NexfitPay)', V.planos) + linha('TotalPass / Wellhub', V.plataformas) + linha('Suplementos', V.sup) + linha('Total vendido', V.vendido, 1) + '</div>';
+    var dif = Math.abs(V.vendido - V.recebido), igual = dif <= Math.max(1, V.vendido*0.02);
+    h += '<div class="eq" style="color:' + (igual ? 'var(--good)' : 'var(--warning)') + '">' + (igual ? '=' : '≠') + '</div>';
+    h += '<div class="card"><h3>Recebimentos (como entrou)</h3>' + linha('Cartão (Infinity + NexfitPay)', V.cartao) + linha('Dinheiro', V.dinheiro) + linha('Transferência (Pix)', V.transf) + linha('Plataformas', V.plataformas) + (V.crediario ? linha('Crediário', V.crediario) : '') + (V.estornos ? linha('Estornos', -V.estornos) : '') + linha('Total recebido', V.recebido, 1) + '</div></div>';
+    h += '<div class="card" style="margin-top:12px"><h3>Notas fiscais de ' + mm + '</h3><div class="cardsub">As notas vêm da aba Gerencial (Nota fiscal a emitir). Para mudar, edite lá.</div>' + linha('Notas de Planos', V.notasPlanos) + linha('Notas de Suplementos', V.notasSup) + linha('Total em notas', V.notas, 1);
+    h += '<div class="mod-item"><span class="txt"><b>' + (V.falta > 1 ? 'Falta emitir' : 'Cartão coberto por notas') + '</b></span><span class="mod-tag ' + (V.falta > 1 ? 'grave' : 'ok') + '"><b>' + brl(Math.max(0, V.falta)) + '</b></span></div>';
+    if (V.imposto != null) h += '<div class="mod-item"><span class="txt">Imposto estimado (' + String(V.aliq).replace('.',',') + '% sobre as notas)</span><span class="mod-tag">' + brl(V.imposto) + '</span></div>';
+    h += '<div class="mod-linha"><button class="mod-mini" data-goto="gerencial" style="font-weight:600;color:var(--series-1)">Editar notas no Gerencial →</button></div></div>';
+    h += '<div class="card" style="margin-top:12px"><h3>Conferência</h3>' + (V.alertas.length ? V.alertas.map(function(a){ return '<div class="ct-rl ' + a[0] + '"><span><b>' + esc(a[1]) + '</b><br><span style="color:var(--muted)">' + esc(a[2]) + '</span></span></div>'; }).join('') : '<div class="ct-rl ok">Vendas, recebimentos e notas batendo.</div>') + '</div>';
+    return h;
+  }
+
+  function telaFech(){
+    var ym = S.ym, st = passos(ym), E = enviosMes(ym), D = despesasMes(ym), last = E.slice().sort(function(a,b){ return String(b.em).localeCompare(String(a.em)); })[0];
+    var h = '<div class="card"><h3>Fechamento de ' + MES[+ym.slice(5,7)-1] + ' para a ' + OFFICE.curto + '</h3><div class="cardsub">Prazo da ' + OFFICE.curto + ': dia ' + OFFICE.prazo + '. Vai num PDF só: resumo, vendas x notas, equipe, despesas e o espelho de ponto de cada colaborador para assinar.</div>';
+    st.forEach(function(s, i){ h += '<div class="ct-step' + (s.ok ? ' ok' : '') + '" data-ct-aba="' + s.aba + '"><b class="ck">' + (s.ok ? '✓' : i+1) + '</b><span style="flex:1">' + s.t + '</span><span class="mod-mini">' + (s.ok ? 'ok' : 'ver') + '</span></div>'; });
+    h += '<div class="mod-item"><span class="txt">Despesas lançadas no mês (Caixa → Lançar → Saídas)</span><span class="mod-tag">' + D.qtd + ' · ' + brl(D.total) + '</span></div>';
+    h += '<div class="mod-linha" style="margin-top:14px"><button class="btn-dash" data-ct-pdf="1">Gerar PDF e enviar à ' + OFFICE.curto + '</button><button class="mod-mini" data-ct-pdf="baixar" style="margin-left:6px">só baixar o PDF</button></div>';
+    if (last) h += '<div class="mod-aviso">Enviado em ' + fdl(new Date(last.em)) + ' às ' + hh(new Date(last.em).getHours()*60 + new Date(last.em).getMinutes()) + '. ' + ((S.conf||{})[last.id] ? '<b style="color:var(--good)">A ' + OFFICE.curto + ' confirmou o recebimento.</b>' : 'Aguardando a ' + OFFICE.curto + ' confirmar no painel dela.') + '</div>';
+    h += '</div>';
+    h += '<div class="card" style="margin-top:12px"><h3>Painel da ' + OFFICE.curto + '</h3>';
+    if (S.cfg.pontual_codigo) h += '<div class="cardsub">Conectado' + (S.painelNome ? ' como “' + esc(S.painelNome) + '”' : '') + '. A ' + OFFICE.curto + ' vê a situação contábil, os alertas e o fechamento da ' + EMPRESA + ' no painel dela. Código: ' + esc(S.cfg.pontual_codigo) + '.</div><div class="mod-linha"><button class="btn-dash" data-ct-sync="1">Atualizar o painel agora</button><button class="mod-mini" data-ct-uncode="1" style="margin-left:6px">desconectar</button></div>';
+    else h += '<div class="cardsub">A ' + OFFICE.curto + ' gera um código no painel dela (ex.: PONT-AB12-CD34). Com ele, ela acompanha a ' + EMPRESA + ' junto com os outros clientes.</div><div class="mod-linha"><input class="mod-campo" id="ct-code" placeholder="PONT-0000-0000" style="max-width:200px;text-transform:uppercase"><button class="btn-dash" data-ct-code="1">Conectar</button></div>';
+    h += '</div>';
+    return h;
+  }
+
+  function paint(){
+    var t = { resumo:telaResumo, equipe:telaEquipe, ponto:telaPonto, obrigacoes:telaObrig, vendas:telaVendas, fechamento:telaFech }[S.aba] || telaResumo;
+    box.innerHTML = cab() + t();
+  }
+
+  /* ---------------- PDF ---------------- */
+  async function gerarPDF(){
+    var mod = await import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm'), J = mod.jsPDF || mod.default.jsPDF || mod.default;
+    var doc = new J({ unit:'mm', format:'a4' }), W = 210, ym = S.ym, mm = MES[+ym.slice(5,7)-1], eq = equipe(), V = vendas(ym), D = despesasMes(ym);
+    var OR = [255,110,0], INK = [20,20,20], MU = [120,120,120], GR = [12,140,70], RD = [200,50,50], YL = [190,130,0];
+    var logo = null; try { var im = document.querySelector('.logo-chip img'); if (im && im.src.indexOf('data:image') === 0) logo = im.src; } catch(e){}
+    function topo(t, sub){ doc.setFillColor(11,11,11); doc.rect(0,0,W,24,'F'); if (logo){ try { doc.setFillColor(255,255,255); doc.roundedRect(10, 4, 34, 16, 2, 2, 'F'); doc.addImage(logo, 'PNG', 12, 5, 30, 14); } catch(e){} } doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.text(t, logo ? 48 : 14, 12); doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(sub, logo ? 48 : 14, 18); doc.setTextColor(255,170,90); doc.text(OFFICE.nome, W-14, 12, { align:'right' }); doc.setTextColor(INK[0],INK[1],INK[2]); return 34; }
+    function kpi(x, y, w, lb, v, cor){ doc.setDrawColor(230,230,230); doc.setFillColor(248,247,245); doc.roundedRect(x, y, w, 22, 2, 2, 'FD'); doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text(lb.toUpperCase(), x+4, y+7); doc.setFont('helvetica','bold'); doc.setFontSize(15); var c = cor || INK; doc.setTextColor(c[0],c[1],c[2]); doc.text(v, x+4, y+17); doc.setFont('helvetica','normal'); doc.setTextColor(INK[0],INK[1],INK[2]); }
+    function tit(y, t){ doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(INK[0],INK[1],INK[2]); doc.text(t, 14, y); doc.setDrawColor(OR[0],OR[1],OR[2]); doc.setLineWidth(.6); doc.line(14, y+2, 30, y+2); doc.setLineWidth(.2); doc.setFont('helvetica','normal'); return y + 8; }
+    function barra(y, lbs, cores){ var tot = lbs.reduce(function(a,x){ return a + Math.max(0,x[1]); }, 0) || 1, x = 14; lbs.forEach(function(l, i){ var w = 182 * Math.max(0,l[1]) / tot; if (w > 0){ var c = cores[i % cores.length]; doc.setFillColor(c[0],c[1],c[2]); doc.rect(x, y, w, 5, 'F'); x += w; } }); }
+    var PAL = [[255,110,0],[11,11,11],[255,176,102],[138,138,138],[12,140,70],[60,120,200]];
+    var y = topo('Fechamento de ' + mm + ' de ' + ym.slice(0,4), EMPRESA + (S.cfg.cnpj ? ' · CNPJ ' + S.cfg.cnpj : '') + ' · gerado em ' + fdl(new Date()));
+    var folha = eq.reduce(function(a,c){ return a + n((S.fun[c.id]||{}).salario); }, 0);
+    kpi(14, y, 88, 'Vendido no mês', brl0(V.vendido)); kpi(108, y, 88, 'Notas emitidas', brl0(V.notas), V.falta > 1 ? RD : GR); y += 26;
+    kpi(14, y, 88, 'Despesas', brl0(D.total)); kpi(108, y, 88, 'Salários (base)', brl0(folha)); y += 32;
+    y = tit(y, 'Situação do mês');
+    var al = V.alertas.slice(); var P = []; eq.forEach(function(c){ var R = regras(c); if (nivel(R) === 'ba') P.push(['ba','Jornada de ' + primeiro(c.nome) + ': ' + R.filter(function(r){ return r[0] === 'ba'; })[0][1]]); });
+    al.concat(P).slice(0,8).forEach(function(a){ var c = a[0] === 'ba' ? RD : YL; doc.setFillColor(c[0],c[1],c[2]); doc.circle(16, y-1.2, 1.2, 'F'); doc.setFontSize(9.5); var L = doc.splitTextToSize(a[1] + (a[2] ? ' · ' + a[2] : ''), 176); doc.text(L, 20, y); y += 5 * L.length + 1; });
+    if (!al.length && !P.length){ doc.setTextColor(GR[0],GR[1],GR[2]); doc.setFontSize(10); doc.text('Tudo em dia: vendas, notas e jornadas dentro da lei.', 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); y += 7; }
+    y += 4; y = tit(y, 'Vendas x recebimentos');
+    doc.setFontSize(8.5); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('ENTRADAS', 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); y += 4;
+    var en = [['Planos', V.planos], ['Plataformas', V.plataformas], ['Suplementos', V.sup]]; barra(y, en, PAL); y += 9;
+    doc.setFontSize(9.5); en.concat([['Total vendido', V.vendido]]).forEach(function(e, i){ var x = 14 + i*46; doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text(e[0], x, y); doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.setTextColor(INK[0],INK[1],INK[2]); doc.text(brl0(e[1]), x, y+5.5); doc.setFont('helvetica','normal'); }); y += 13;
+    doc.setFontSize(8.5); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('FORMAS DE PAGAMENTO', 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); y += 4;
+    var fo = [['Cartão', V.cartao], ['Dinheiro', V.dinheiro], ['Transferência', V.transf], ['Crediário', V.crediario]]; barra(y, fo, PAL); y += 9;
+    fo.forEach(function(e, i){ var x = 14 + i*46, pc = V.recebido ? Math.round(100*e[1]/V.recebido) : 0; doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text(e[0] + ' · ' + pc + '%', x, y); doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.setTextColor(INK[0],INK[1],INK[2]); doc.text(brl0(e[1]), x, y+5.5); doc.setFont('helvetica','normal'); }); y += 13;
+    doc.setFontSize(8.5); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('NOTAS FISCAIS', 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); y += 5;
+    [['Planos', brl0(V.notasPlanos)], ['Suplementos', brl0(V.notasSup)], ['Total em notas', brl0(V.notas)], [V.falta > 1 ? 'Falta emitir' : 'Cartão coberto', brl0(Math.max(0, V.falta)), V.falta > 1 ? RD : GR]].forEach(function(e, i){ var x = 14 + i*46; doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text(e[0], x, y); doc.setFontSize(11); doc.setFont('helvetica','bold'); var c = e[2] || INK; doc.setTextColor(c[0],c[1],c[2]); doc.text(e[1], x, y+5.5); doc.setFont('helvetica','normal'); doc.setTextColor(INK[0],INK[1],INK[2]); }); y += 12;
+    if (V.imposto != null){ doc.setFontSize(9.5); doc.text('Imposto estimado (' + String(V.aliq).replace('.',',') + '% sobre as notas): ' + brl(V.imposto) + '. Valor final na guia da ' + OFFICE.curto + '.', 14, y); y += 8; }
+    doc.addPage(); y = topo('Equipe e despesas · ' + mm, EMPRESA);
+    y = tit(y, 'Equipe na folha (CLT e estágio)');
+    doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); ['Nome','Vínculo','Salário','Semana','Extras','Faltas','Atest.','Atrasos'].forEach(function(t, i){ doc.text(t, [14,64,86,112,134,152,166,180][i], y); }); doc.setTextColor(INK[0],INK[1],INK[2]); y += 5;
+    eq.forEach(function(c){ var E = espelho(c, ym), f = S.fun[c.id] || {}; doc.setFontSize(9); doc.text(doc.splitTextToSize(c.nome, 48)[0], 14, y); doc.text(VINC[c.vinculo] || '', 64, y); doc.text(f.salario ? brl0(n(f.salario)) : '—', 86, y); doc.text(fH(semanaMin(c)), 112, y); doc.text(fH(E.t.extra), 134, y); doc.text(String(E.t.faltas), 152, y); doc.text(String(E.t.atest), 166, y); doc.text(fH(E.t.atraso), 180, y); doc.setDrawColor(235,235,235); doc.line(14, y+2, 196, y+2); y += 7; });
+    var oc = S.oc.slice().sort(function(a,b){ return a.data.localeCompare(b.data); });
+    if (oc.length){ y += 4; y = tit(y, 'Ocorrências do mês'); oc.forEach(function(o){ if (y > 280){ doc.addPage(); y = topo('Ocorrências · ' + mm, EMPRESA); } var c = S.col.filter(function(x){ return x.id === o.colaborador_id; })[0]; doc.setFontSize(9); doc.text(fd(pd(o.data)) + '  ' + (c ? primeiro(c.nome) : '') + ' · ' + OC[o.tipo] + (o.minutos ? ' ' + fH(o.minutos) : '') + (o.obs ? ' · ' + o.obs : ''), 14, y); y += 5; }); }
+    y += 6; if (y > 230){ doc.addPage(); y = topo('Despesas · ' + mm, EMPRESA); }
+    y = tit(y, 'Despesas do mês · ' + brl(D.total));
+    var cats = Object.keys(D.cat).sort(function(a,b){ return D.cat[b] - D.cat[a]; }), mx = cats.length ? D.cat[cats[0]] : 1;
+    cats.forEach(function(k, i){ if (y > 285){ doc.addPage(); y = topo('Despesas · ' + mm, EMPRESA); } doc.setFontSize(9); doc.text(k, 14, y); var w = 90 * D.cat[k] / mx; var cc = PAL[i % PAL.length]; doc.setFillColor(cc[0],cc[1],cc[2]); doc.rect(70, y-3, Math.max(1,w), 4, 'F'); doc.text(brl(D.cat[k]), 196, y, { align:'right' }); y += 7; });
+    var A = agendaMes(ym); y += 4; if (y > 240){ doc.addPage(); y = topo('Obrigações · ' + mm, EMPRESA); } y = tit(y, 'Obrigações do mês');
+    A.forEach(function(x){ if (y > 285){ doc.addPage(); y = topo('Obrigações · ' + mm, EMPRESA); } var ok = feito(x.k), c = ok ? GR : x.d < T0() ? RD : MU; doc.setFontSize(9); doc.setTextColor(c[0],c[1],c[2]); doc.text(fd(x.d) + '  ' + (ok ? 'feito' : x.d < T0() ? 'atrasado' : 'a fazer'), 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); doc.text(x.t, 50, y); y += 5.5; });
+    eq.forEach(function(c){
+      var E = espelho(c, ym), f = S.fun[c.id] || {}; doc.addPage(); y = topo('Espelho de ponto · ' + mm + ' de ' + ym.slice(0,4), c.nome + ' · ' + (c.cargo || '') + ' · ' + (VINC[c.vinculo] || '') + (f.cpf ? ' · CPF ' + f.cpf : ''));
+      doc.setFontSize(7.5); doc.setTextColor(MU[0],MU[1],MU[2]); ['Dia','Entrada','Saída alm.','Volta alm.','Saída','Horas','Ocorrência'].forEach(function(t, i){ doc.text(t, [14,36,54,74,94,112,128][i], y); }); doc.setTextColor(INK[0],INK[1],INK[2]); y += 4;
+      E.rows.forEach(function(r){ var j = r.j; doc.setFontSize(8); if (r.off) doc.setTextColor(150,150,150); doc.text(fd(r.d) + ' ' + DOW[wd(r.d)], 14, y); if (j){ doc.text(j.e1, 36, y); doc.text(j.s1 || '', 54, y); doc.text(j.e2 || '', 74, y); doc.text(j.s2, 94, y); } if (r.trab > 0) doc.text(fH(r.trab), 112, y); doc.text(doc.splitTextToSize(r.lab || '', 68)[0] || '', 128, y); doc.setTextColor(INK[0],INK[1],INK[2]); doc.setDrawColor(238,238,238); doc.line(14, y+1.4, 196, y+1.4); y += 6.6; });
+      y += 3; doc.setFontSize(9); doc.text('Previstas ' + fH(E.t.prev) + ' · Trabalhadas ' + fH(E.t.trab) + ' · Extras ' + fH(E.t.extra) + ' · Faltas ' + E.t.faltas + ' · Atestados ' + E.t.atest + ' · Atrasos ' + fH(E.t.atraso), 14, y);
+      y = Math.max(y + 18, 272); doc.setDrawColor(80,80,80); doc.line(14, y, 94, y); doc.line(116, y, 196, y); doc.setFontSize(8); doc.text(c.nome, 14, y+4); doc.text(EMPRESA + ' (empregador)', 116, y+4);
+      doc.setFontSize(7); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('Ponto por exceção, conforme acordo individual (CLT art. 74, §4º).', 14, 290); doc.setTextColor(INK[0],INK[1],INK[2]);
+    });
+    return { blob: doc.output('blob'), nome: 'fechamento-' + norm(EMPRESA).replace(/\s+/g,'-') + '-' + ym + '.pdf' };
+  }
+  async function enviarFechamento(soBaixar){
+    msg('Gerando o PDF…');
+    var P; try { P = await gerarPDF(); } catch(e){ console.error(e); msg('Não consegui gerar o PDF (sem internet?).'); return; }
+    var file = new File([P.blob], P.nome, { type:'application/pdf' }), mm = MES[+S.ym.slice(5,7)-1];
+    var texto = 'Olá, ' + OFFICE.curto + '! Segue o fechamento de ' + mm + ' da ' + EMPRESA + ' (ponto, vendas x notas, equipe e despesas). Responda OK quando receber.';
+    var foi = false;
+    if (!soBaixar && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], title: P.nome, text: texto }); foi = true; } catch(e){ if (e && e.name === 'AbortError'){ msg(''); return; } } }
+    if (!foi){ var a = document.createElement('a'); a.href = URL.createObjectURL(P.blob); a.download = P.nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      if (!soBaixar) window.open('https://wa.me/' + OFFICE.whats + '?text=' + encodeURIComponent(texto + ' (o PDF foi baixado: anexe na conversa)'), '_blank'); }
+    if (soBaixar){ msg('PDF baixado.'); return; }
+    var env = { id: uid(), mes: S.ym, titulo: 'Fechamento de ' + mm, em: new Date().toISOString() };
+    var lista = (S.cfg.envios || []).concat([env]);
+    await salvarCfg({ envios: lista });
+    await sb.from('contabil_obrigacoes').upsert({ chave:'fech:' + S.ym, feito_em: env.em }); S.obr['fech:' + S.ym] = env.em;
+    var ok = await enviarPainel(false);
+    msg('Fechamento registrado' + (ok ? ' e enviado ao painel da ' + OFFICE.curto : '') + '.');
+    paint(); publicarAvisos();
+  }
+
+  /* ---------------- ações ---------------- */
+  function lerJornada(){ var J = []; for (var i = 0; i < 7; i++){ var o = {}; ['e1','s1','e2','s2'].forEach(function(q){ var el = box.querySelector('[data-ct-j="' + i + ':' + q + '"]'); o[q] = el ? el.value : ''; }); J.push(o.e1 && o.s2 ? o : (o.e1 || o.s2 ? o : null)); } return J; }
+  function atualizarW(){ var J = lerJornada(); J.forEach(function(j, i){ var el = document.getElementById('ct-w' + i); if (!el) return; var w = work(j), al = almoco(j); el.textContent = dia(j) ? fH(w) + ' de trabalho' + (al ? ' · ' + fH(al) + ' de almoço' : '') : 'folga'; }); }
+
+  async function onClick(e){
+    var t = e.target.closest('[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-goto]');
+    if (!t || !box.contains(t)) return; var D = t.dataset;
+    if (D.goto){ var alvo = document.querySelector('.tab[data-view="' + D.goto + '"]'); if (alvo){ alvo.click(); window.scrollTo(0,0); } return; }
+    if (D.ctAba){ S.aba = D.ctAba; if (D.ctSel) S.sel = D.ctSel; paint(); window.scrollTo(0, box.getBoundingClientRect().top + window.scrollY - 80); return; }
+    if (D.ctSel){ S.sel = D.ctSel; paint(); return; }
+    if (D.ctToggle){ S.sel = S.sel === D.ctToggle ? null : D.ctToggle; paint(); return; }
+    if (D.ctRep){ var mon = {}; ['e1','s1','e2','s2'].forEach(function(q){ mon[q] = (box.querySelector('[data-ct-j="0:' + q + '"]') || {}).value || ''; }); if (!mon.e1){ msg('Preencha a segunda-feira primeiro.'); return; } for (var i = 1; i < 5; i++) ['e1','s1','e2','s2'].forEach(function(q){ var el = box.querySelector('[data-ct-j="' + i + ':' + q + '"]'); if (el) el.value = mon[q]; }); atualizarW(); return; }
+    if (D.ctSalvar){
+      var id = D.ctSalvar, f = S.fun[id] || {}, J = lerJornada(), bad = J.some(function(j){ return j && !(j.e1 && j.s2); });
+      if (bad){ msg('Algum dia está com entrada ou saída faltando.'); return; }
+      var sal = (document.getElementById('ct-sal') || {}).value || '', row = { colaborador_id:id, salario: sal ? n(sal.replace(/\./g,'').replace(',','.')) : null, cpf: ((document.getElementById('ct-cpf')||{}).value || '').trim() || null, pis: ((document.getElementById('ct-pis')||{}).value || '').trim() || null, jornada:J, dados: Object.assign({}, f.dados || {}, { ferias_ate: (document.getElementById('ct-fer')||{}).value || null, sab_rodizio: !!(document.getElementById('ct-sabrod')||{}).checked }), atualizado_em: new Date().toISOString() };
+      if (f.salario && row.salario != null && row.salario < n(f.salario) && !window.confirm('O salário novo é menor que o anterior. Reduzir salário é proibido na mudança para a 5x2. Salvar mesmo assim?')) return;
+      t.disabled = true; var r = await sb.from('contabil_func').upsert(row); t.disabled = false;
+      if (r.error){ msg('Erro ao salvar: ' + r.error.message); return; }
+      S.fun[id] = row; S.sel = null; msg('Salvo.'); paint(); publicarAvisos(); agendarPainel(); return;
+    }
+    if (D.ctAddoc){
+      var dt = (document.getElementById('ct-oc-d')||{}).value, tp = (document.getElementById('ct-oc-t')||{}).value, mi = parseInt((document.getElementById('ct-oc-m')||{}).value, 10) || 0, ob = ((document.getElementById('ct-oc-o')||{}).value || '').trim();
+      if (!dt){ msg('Escolha o dia.'); return; }
+      if ((tp === 'atraso' || tp === 'saida' || tp === 'extra' || tp === 'feriado') && !mi){ msg('Informe os minutos.'); return; }
+      if (tp === 'extra' && mi > 120 && !window.confirm('Mais de 2h extras no dia passa do limite da CLT (art. 59). Lançar mesmo assim?')) return;
+      var oc = { id: uid(), colaborador_id: D.ctAddoc, data: dt, tipo: tp, minutos: mi, obs: ob || null };
+      var r2 = await sb.from('contabil_ocorrencias').insert(oc); if (r2.error){ msg('Erro ao lançar: ' + r2.error.message); return; }
+      if (dt.slice(0,7) === S.ym) S.oc.push(oc); msg('Lançado.'); paint(); agendarPainel(); return;
+    }
+    if (D.ctDeloc){ if (!window.confirm('Remover esta ocorrência?')) return; var r3 = await sb.from('contabil_ocorrencias').delete().eq('id', D.ctDeloc); if (r3.error){ msg('Erro ao remover.'); return; } S.oc = S.oc.filter(function(o){ return o.id !== D.ctDeloc; }); paint(); agendarPainel(); return; }
+    if (D.ctCfg){ var al = ((document.getElementById('ct-aliq')||{}).value || '').replace(',','.'); var ok = await salvarCfg({ regime: (document.getElementById('ct-reg')||{}).value || 'simples', aliquota: al ? n(al) : null, cnpj: ((document.getElementById('ct-cnpj')||{}).value || '').trim() || null }); msg(ok ? 'Salvo.' : 'Erro ao salvar.'); paint(); agendarPainel(); return; }
+    if (D.ctPdf){ t.disabled = true; await enviarFechamento(D.ctPdf === 'baixar'); t.disabled = false; return; }
+    if (D.ctCode){ var cod = ((document.getElementById('ct-code')||{}).value || '').trim(); if (!cod) return; t.disabled = true; msg('Conferindo…');
+      try { var rr = await rpc('escala_entrar', { p_codigo: cod }); t.disabled = false; if (!rr){ msg('Código não encontrado. Confira com a ' + OFFICE.curto + '.'); return; } await salvarCfg({ pontual_codigo: cod.toUpperCase() }); S.painelNome = rr.nome || ''; var ok2 = await enviarPainel(true); msg(ok2 ? 'Conectado ao painel da ' + OFFICE.curto + '.' : 'Conectado, mas o envio falhou. Tente “Atualizar o painel”.'); paint(); publicarAvisos(); }
+      catch(x){ t.disabled = false; msg('Sem conexão. Tente de novo.'); } return; }
+    if (D.ctSync){ t.disabled = true; var ok3 = await enviarPainel(true); t.disabled = false; if (ok3) msg('Painel da ' + OFFICE.curto + ' atualizado.'); paint(); return; }
+    if (D.ctUncode){ if (!window.confirm('Desconectar do painel da ' + OFFICE.curto + '? Ela deixa de ver as atualizações.')) return; await salvarCfg({ pontual_codigo: null }); paint(); publicarAvisos(); return; }
+  }
+  async function onChange(e){
+    var t = e.target;
+    if (t.id === 'ct-mes'){ S.ym = t.value; msg('Carregando…'); await carregar(); paint(); return; }
+    if (t.dataset && t.dataset.ctJ){ atualizarW(); return; }
+    if (t.dataset && t.dataset.ctChk){ var k = t.dataset.ctChk, on = t.checked;
+      var r = on ? await sb.from('contabil_obrigacoes').upsert({ chave:k, feito_em: new Date().toISOString() }) : await sb.from('contabil_obrigacoes').delete().eq('chave', k);
+      if (r.error){ msg('Erro ao salvar.'); t.checked = !on; return; }
+      if (on) S.obr[k] = new Date().toISOString(); else delete S.obr[k]; paint(); publicarAvisos(); agendarPainel(); }
+  }
+
+  window.setMesContabil = async function(ym){ if (!ym || ym === S.ym) return; S.ym = ym; await carregar(); paint(); };
+  window.recarregarContabil = async function(){ await carregar(); paint(); publicarAvisos(); };
+
+  if (!(await carregar())) return;
+  paint();
+  if (!box.dataset.wired){ box.addEventListener('click', onClick); box.addEventListener('change', onChange); box.addEventListener('input', function(e){ if (e.target.dataset && e.target.dataset.ctJ) atualizarW(); }); box.dataset.wired = '1'; }
+  publicarAvisos();
+  if (S.cfg.pontual_codigo){ enviarPainel(false).then(function(){ if (S.aba === 'fechamento') paint(); }); }
+};

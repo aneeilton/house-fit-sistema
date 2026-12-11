@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="House Fit">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="contabil.js"></script>
 <style id="main-style">
   @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
   .viz-root {
@@ -744,6 +745,7 @@
       <button class="tab" data-view="escala">Escala</button>
       <button class="tab" data-view="documentacao">Documentação</button>
       <button class="tab" data-view="preventivo">Preventivo</button>
+      <button class="tab" data-view="contabil">Contábil</button>
     </div>
 
     <!-- INICIO -->
@@ -864,6 +866,9 @@
 
     <!-- PREVENTIVO -->
     <div class="view" id="view-preventivo"><div id="mod-preventivo"></div></div>
+
+    <!-- CONTÁBIL (Pontual) -->
+    <div class="view" id="view-contabil"><div id="mod-contabil"></div></div>
 
     <div class="footnote" style="margin-top:18px">
       Fonte: planilha "Gestão Academia.xlsx" (Google Drive / notebook do usuário). Atualização automática diária pausada — dados alimentados manualmente pela aba Lançamento.
@@ -4610,6 +4615,9 @@ window.initMenu = function initMenu(){
         av('Montar a escala do mês seguinte (folgas e feriados)', 'escala', 5);
     })();
 
+    // 2/4 — contábil (Pontual)
+    (window._contabilAvisos || []).forEach(function(c){ av(c.txt, 'contabil', c.pri); });
+
     // 6 — satisfação
     if (window.satisfacaoResumoAtual && window.satisfacaoResumoAtual.naoLidas)
       av(window.satisfacaoResumoAtual.naoLidas + (window.satisfacaoResumoAtual.naoLidas === 1 ? ' pesquisa de satisfação não lida' : ' pesquisas de satisfação não lidas'), 'satisfacao', 6);
@@ -4806,6 +4814,7 @@ window.initMenu = function initMenu(){
       if (window.renderAnual) window.renderAnual();
       if (window.setMesGerencial) await window.setMesGerencial(window.mesGlobal);
       if (window.setMesEscala) await window.setMesEscala(window.mesGlobal);
+      if (window.setMesContabil) await window.setMesContabil(window.mesGlobal);
       if (window.atualizarResumoFinanceiro) window.atualizarResumoFinanceiro();
       if (window.repaintInicio) window.repaintInicio();
     });
@@ -4832,6 +4841,7 @@ window.initMenu = function initMenu(){
       await window.initEscala();
       await window.initDocumentacao();
       await window.initPreventivo();
+      try{ if (window.initContabil) await window.initContabil(); }catch(eCt){ console.error('Contábil:', eCt); }
       try{
         var rVenc = await window.sb.from('contas_pagar_vencimentos').select('*');
         var mapVenc = {};
@@ -6374,7 +6384,7 @@ window.initPreventivo = async function initPreventivo(){
       { id:'caixa',     label:'Caixa',     views:['lancamento','conciliacao','contaspagar','planejado'],  subs:['Lançar','Conferir','Contas','Projetado'] },
       { id:'operacao',  label:'Operação',  views:['checklist','validade','escala','documentacao','preventivo'], subs:['Checklist','Validade','Escala','Documentação','Preventivo'] },
       { id:'equipe',    label:'Equipe',    views:['equipe','satisfacao'],                     subs:['Equipe','Satisfação'] },
-      { id:'resultado', label:'Resultado', views:['gerencial','anual'],                       subs:['Gerencial','Anual'] }
+      { id:'resultado', label:'Resultado', views:['gerencial','anual','contabil'],            subs:['Gerencial','Anual','Contábil'] }
     ];
     var ICON = {
       hoje:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
