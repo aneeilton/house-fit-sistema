@@ -4351,19 +4351,52 @@ window.initModulos = async function initModulos(){
     }).sort(function(a,b){ return a.vend - b.vend; });
   }
 
+  // Faixas de vencimento: 90, 60 e 45 dias até vencer; "não vender" quando
+  // não sobra tempo para o cliente consumir (validade menos dias de consumo).
+  var FAIXAS_VAL = {
+    nao_vender: { txt:'não vender',   cls:'mod-tag grave' },
+    d45:        { txt:'vence em até 45 dias', cls:'mod-tag grave' },
+    d60:        { txt:'vence em até 60 dias', cls:'mod-tag alerta' },
+    d90:        { txt:'vence em até 90 dias', cls:'mod-tag alerta' },
+    ok:         { txt:'ok', cls:'mod-tag ok' }
+  };
+  function faixaValidade(l){
+    if (l.vend <= 0) return 'nao_vender';
+    if (l.ate <= 45) return 'd45';
+    if (l.ate <= 60) return 'd60';
+    if (l.ate <= 90) return 'd90';
+    return 'ok';
+  }
+  function contarFaixas(linhas){
+    var c = { nao_vender:0, d45:0, d60:0, d90:0, ok:0 };
+    linhas.forEach(function(l){ c[faixaValidade(l)]++; });
+    return c;
+  }
+  function ultimoLancamento(){
+    var u = '';
+    L.lotes.forEach(function(lo){ if (lo.data && String(lo.data) > u) u = String(lo.data).slice(0,10); });
+    return u;
+  }
+
   function paintValidade(){
     var box = document.getElementById('mod-validade');
     if (!box) return;
     var linhas = lotesOrdenados();
-    var agir = linhas.filter(function(l){ return l.vend <= 30 && l.vend > 0; }).length;
-    var fora = linhas.filter(function(l){ return l.vend <= 0; }).length;
+    var c = contarFaixas(linhas);
+    var ult = ultimoLancamento();
 
     var h = '';
     h += '<div class="mod-bar"><span id="msg-validade" class="mod-msg"></span></div>';
     h += '<div class="kpis">';
-    h += '<div class="kpi"><h4>Lotes em alerta</h4><div class="v">' + agir + '</div></div>';
-    h += '<div class="kpi"><h4>Fora da janela de venda</h4><div class="v">' + fora + '</div></div>';
+    h += '<div class="kpi"><h4>Não vender</h4><div class="v' + (c.nao_vender ? ' grave' : '') + '">' + c.nao_vender + '</div></div>';
+    h += '<div class="kpi"><h4>Vence em até 45 dias</h4><div class="v' + (c.d45 ? ' grave' : '') + '">' + c.d45 + '</div></div>';
+    h += '<div class="kpi"><h4>Vence em até 60 dias</h4><div class="v' + (c.d60 ? ' alerta' : '') + '">' + c.d60 + '</div></div>';
+    h += '<div class="kpi"><h4>Vence em até 90 dias</h4><div class="v' + (c.d90 ? ' alerta' : '') + '">' + c.d90 + '</div></div>';
     h += '</div>';
+    if (ult){
+      var desde = dias(ult, hojeISO());
+      h += '<div class="mod-aviso">Último lote lançado em ' + fmtBR(ult) + (desde > 0 ? ' (' + desde + ' dias atrás)' : ' (hoje)') + '. Compras não lançadas não aparecem aqui.</div>';
+    }
 
     h += '<div class="card"><h3>Lançar compra</h3>';
     h += '<div class="cardsub">Cada compra é um lote. O mesmo produto com validades diferentes entra em linhas separadas.</div>';
@@ -4384,13 +4417,13 @@ window.initModulos = async function initModulos(){
       h += '<div class="mod-vazio">Nenhum lote lançado ainda.</div>';
     } else {
       linhas.forEach(function(l){
-        var cls = 'mod-tag', txt;
-        if (l.vend <= 0){ cls += ' grave'; txt = 'fora de venda'; }
-        else if (l.vend <= 30){ txt = l.vend + ' dias p/ vender'; }
-        else { cls += ' ok'; txt = l.vend + ' dias p/ vender'; }
+        var f = FAIXAS_VAL[faixaValidade(l)];
+        var txt = f.txt === 'ok' ? (l.vend + ' dias p/ vender') : f.txt;
         h += '<div class="mod-item"><span class="txt"><b>' + esc(l.prod.nome) + '</b> · ' + (l.lote.quantidade || 1) + ' un';
-        h += '<br><span class="mod-msg">vence em ' + fmtBR(l.lote.validade) + ' · ' + l.ate + ' dias</span></span>';
-        h += '<span class="' + cls + '">' + txt + '</span></div>';
+        h += '<br><span class="mod-msg">vence em ' + fmtBR(l.lote.validade) + ' · ' + l.ate + ' dias';
+        if (l.vend > 0 && l.vend <= 30) h += ' · ' + l.vend + ' dias p/ vender';
+        h += '</span></span>';
+        h += '<span class="' + f.cls + '">' + txt + '</span></div>';
         h += '<div style="margin:-4px 0 6px"><button class="mod-mini" data-baixa="' + l.lote.id + '">dar baixa</button></div>';
       });
     }
@@ -4398,10 +4431,27 @@ window.initModulos = async function initModulos(){
     box.innerHTML = h;
   }
 
-  async function atualizarResumoValidade(){
+  // Manda ao Dashboard a contagem por faixa e a lista dos lotes (nome, quantidade,
+  // validade). Sem preço. O Dashboard recalcula as faixas pela data do dia.
+  async function atualizarResumoValidade(soSeMudou){
     var linhas = lotesOrdenados();
-    var agir = linhas.filter(function(l){ return l.vend <= 30; }).length;
-    await atualizarResumo({ validade: { lotes_alerta: agir } });
+    var c = contarFaixas(linhas);
+    var resumo = {
+      lotes_alerta: linhas.filter(function(l){ return l.vend <= 30; }).length,
+      faixas: c,
+      ultimo_lancamento: ultimoLancamento(),
+      lotes: linhas.map(function(l){
+        return { nome: l.prod.nome, qtd: l.lote.quantidade || 1, validade: String(l.lote.validade).slice(0,10), consumo: l.prod.diasConsumo || 30 };
+      })
+    };
+    if (soSeMudou){
+      try{
+        var atual = await sb.from('resumo_cache').select('dados').eq('id', 1).single();
+        var v = atual.data && atual.data.dados && atual.data.dados.validade;
+        if (v && JSON.stringify(v.lotes) === JSON.stringify(resumo.lotes) && JSON.stringify(v.faixas) === JSON.stringify(c)) return;
+      }catch(e){ return; }
+    }
+    await atualizarResumo({ validade: resumo });
   }
 
   async function handlersValidade(e){
@@ -4460,6 +4510,7 @@ window.initModulos = async function initModulos(){
       else if (e.target && e.target.id === 'vl-qtd') e.target.value = e.target.value.replace(/\D/g, '');
     });
     paintValidade();
+    atualizarResumoValidade(true);
   }
 
   window.contagemChecklistAtual = contagemChecklist;

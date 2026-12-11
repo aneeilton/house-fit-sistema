@@ -383,6 +383,13 @@
   .card-planos { border-top:4px solid #0C0C0C; }
   .card-estoque { border-top:4px solid #4F8A5B; }
   .card-fiado { border-top:4px solid #8A5FBF; }
+  .card-validade { border-top:4px solid #D9822B; }
+  .val-lista { margin:8px 0 4px; }
+  .val-grupo { font-size:13px; font-weight:700; margin:12px 0 4px; }
+  .val-grupo.grave { color:var(--critical); }
+  .val-grupo.alerta { color:#B5790A; }
+  .val-item { display:flex; justify-content:space-between; gap:10px; font-size:13.5px; padding:4px 0; border-bottom:1px solid var(--border, rgba(0,0,0,.06)); }
+  .val-item .q { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
   .card-links { border-top:4px solid #C2410C; }
   .card-anual { border-top:4px solid #B23A48; }
   .linha-link { cursor:pointer; text-decoration:none; color:inherit; }
@@ -441,6 +448,51 @@
     var MESES_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
     var mp = ym.split('-');
     return MESES_PT[parseInt(mp[1],10)-1] + '/' + mp[0];
+  }
+
+  // Validade dos suplementos: faixas recalculadas pela data de hoje.
+  function blocoValidade(v){
+    if (!v) return '';
+    var hj = new Date(); hj = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate());
+    function diasAte(iso){ var p = String(iso).split('-'); return Math.round((new Date(+p[0], +p[1]-1, +p[2]) - hj) / 86400000); }
+    function br(iso){ var p = String(iso||'').slice(0,10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '\u2014'; }
+    var h = '<div class="card card-validade"><div class="setor-titulo">Validade dos suplementos</div>';
+    if (!v.lotes){
+      h += '<div class="linha-dado"><span class="lbl">Lotes em alerta</span><span class="val">' + (v.lotes_alerta||0) + '</span></div></div>';
+      return h;
+    }
+    var grupos = { nao_vender: [], d45: [], d60: [], d90: [] };
+    v.lotes.forEach(function(l){
+      var ate = diasAte(l.validade), vend = ate - (l.consumo || 30);
+      var f = vend <= 0 ? 'nao_vender' : ate <= 45 ? 'd45' : ate <= 60 ? 'd60' : ate <= 90 ? 'd90' : '';
+      if (f) grupos[f].push({ nome: l.nome, qtd: l.qtd, validade: l.validade, ate: ate });
+    });
+    var rot = [
+      ['nao_vender', 'N\u00e3o vender', 'grave'],
+      ['d45', 'Vence em at\u00e9 45 dias', 'grave'],
+      ['d60', 'Vence em at\u00e9 60 dias', 'alerta'],
+      ['d90', 'Vence em at\u00e9 90 dias', 'alerta']
+    ];
+    rot.forEach(function(r){
+      h += '<div class="linha-dado"><span class="lbl">' + r[1] + '</span><span class="val">' + grupos[r[0]].length + ' lote' + (grupos[r[0]].length === 1 ? '' : 's') + '</span></div>';
+    });
+    var algum = false;
+    h += '<div class="val-lista">';
+    rot.forEach(function(r){
+      var g = grupos[r[0]];
+      if (!g.length) return;
+      algum = true;
+      g.sort(function(a,b){ return a.ate - b.ate; });
+      h += '<div class="val-grupo ' + r[2] + '">' + r[1] + '</div>';
+      g.forEach(function(i){
+        h += '<div class="val-item"><span>' + esc(i.nome) + '</span><span class="q">' + i.qtd + ' un \u00b7 ' + br(i.validade) + '</span></div>';
+      });
+    });
+    h += '</div>';
+    if (!algum) h += '<div class="setor-sub">Nada vence nos pr\u00f3ximos 90 dias.</div>';
+    if (v.ultimo_lancamento) h += '<div class="setor-sub" style="margin:10px 0 0">\u00daltimo lote lan\u00e7ado em ' + br(v.ultimo_lancamento) + '. Compras n\u00e3o lan\u00e7adas n\u00e3o aparecem aqui.</div>';
+    h += '</div>';
+    return h;
   }
 
   function render(d, atualizadoEm){
@@ -519,6 +571,8 @@
       h += '<div class="linha-dado"><span class="lbl">Valor de custo</span><span class="val">' + brl(est.valor_custo) + '</span></div>';
       h += '<div class="linha-dado"><span class="lbl">Valor de venda</span><span class="val">' + brl(est.valor_venda) + '</span></div>';
       h += '</div>';
+
+      h += blocoValidade(d.validade);
 
       h += '<div class="card card-fiado"><div class="setor-titulo">Fiado <span style="font-weight:400;color:var(--muted);font-size:15px">\u2014 total ' + brl(fiadoTotal) + '</span></div>';
       h += '<div class="linha-dado"><span class="lbl">Vencido + 60 dias</span><span class="val">' + brl(fia.vencido_mais60) + '</span></div>';
