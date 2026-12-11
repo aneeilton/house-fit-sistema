@@ -1,0 +1,199 @@
+/* ==================================================================
+   TEMA "PONTUAL" — visual claro, cartões arredondados, verde como cor principal.
+   Camada só de aparência: carregada depois do estilo principal e não muda
+   nenhuma lógica. Para voltar ao visual anterior, basta remover a linha
+   <link rel="stylesheet" href="tema.css"> do index.html.
+   ================================================================== */
+
+/* ---------- tokens (forçando o modo claro também no celular em modo escuro) ---------- */
+.viz-root, :root:where(:not([data-theme="light"])) .viz-root, #app, #tela-login {
+  color-scheme: light;
+  --page: #EEF2F0;
+  --surface-1: #ffffff;
+  --surface-2: #F4F7F5;
+  --text-primary: #0F1513;
+  --text-secondary: rgba(15,21,19,.72);
+  --muted: rgba(20,32,27,.55);
+  --grid: rgba(15,40,30,.08);
+  --baseline: rgba(15,40,30,.16);
+  --border: rgba(15,40,30,.09);
+  --line: rgba(15,40,30,.09);
+  --series-1: #0E9F6E;     /* verde principal */
+  --series-2: #0F1513;
+  --series-3: #8A9A93;
+  --series-4: #F0A500;     /* dourado de apoio */
+  --series-8: #0F1513;
+  --good: #0E9F6E;
+  --warning: #D98A00;
+  --critical: #E5484D;
+  --accent: #0E9F6E;
+  --accent-ink: #ffffff;
+  --input-bg: #ffffff;
+  --brand-header: #0F1513;
+  --brand-header-text: #ffffff;
+  --card-shadow: 0 1px 2px rgba(16,40,30,.05), 0 8px 22px -12px rgba(16,40,30,.18);
+  --pt-rd: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --pt-sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root,
+  #app:not([data-theme="light"]) { color-scheme: light; --page:#EEF2F0; --surface-1:#fff; --text-primary:#0F1513; --text-secondary:rgba(15,21,19,.72); --muted:rgba(20,32,27,.55); --grid:rgba(15,40,30,.08); --border:rgba(15,40,30,.09); --line:rgba(15,40,30,.09); --series-1:#0E9F6E; --series-2:#0F1513; --series-8:#0F1513; --good:#0E9F6E; --critical:#E5484D; --warning:#D98A00; --accent:#0E9F6E; --accent-ink:#fff; --card-shadow:0 1px 2px rgba(16,40,30,.05),0 8px 22px -12px rgba(16,40,30,.18); }
+}
+html, body { background: #EEF2F0; }
+body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.16), transparent 70%) no-repeat, #EEF2F0; }
+.viz-root, #app, #tela-login { background: transparent; color: var(--text-primary); }
+
+/* ---------- fonte ---------- */
+.viz-root, #app, #tela-login,
+.viz-root button, .viz-root input, .viz-root select, .viz-root textarea,
+#app button, #app input, #app select, #app textarea {
+  font-family: var(--pt-sf);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- cartões ---------- */
+.viz-root .card, .viz-root .kpi, .viz-root .account-card, #app .card, #tela-login .caixa,
+.viz-root .hoje-kpis .k {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--card-shadow);
+}
+.viz-root .card { padding: 18px 20px; }
+.viz-root .card h3, #app .card h3 { font-size: 16px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 4px; }
+.viz-root .card .cardsub, .viz-root .cardsub { color: var(--muted); font-size: 12.5px; }
+/* faixas coloridas grossas no topo dos cartões viram uma borda fina */
+.viz-root [class*="card-"] { border-top: 1px solid var(--line) !important; }
+.viz-root .card-compromissos, .viz-root .card-vencimentos { border-top: 1px solid var(--line) !important; }
+
+/* ---------- números (KPIs) ---------- */
+.viz-root .kpi { padding: 16px 18px; }
+.viz-root .kpi .label, .viz-root .hoje-kpis .kl { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 500; }
+.viz-root .kpi .value, .viz-root .kpi .v, .viz-root .hoje-kpis .kv { font-family: var(--pt-rd); font-weight: 700; letter-spacing: -.02em; }
+.viz-root .hoje-kpis .k { padding: 14px 16px; }
+.viz-root .kpi .value.neg { color: var(--critical); }
+
+/* ---------- botões ---------- */
+.btn-dash, .viz-root .btn, #app .btn, #tela-login button {
+  background: linear-gradient(180deg, #13B07C, #0E9F6E);
+  color: #fff;
+  border: 0;
+  border-radius: 14px;
+  padding: 10px 16px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 1px 2px rgba(14,159,110,.25), 0 6px 14px -8px rgba(14,159,110,.55);
+}
+.btn-dash:hover { filter: brightness(1.04); }
+#app .btn.secondary { background: #fff; color: var(--text-primary); border: 1px solid var(--line); box-shadow: none; }
+.btn-sair, .viz-root .btn-mini {
+  border-radius: 99px;
+  text-transform: none;
+  letter-spacing: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.viz-root .mod-mini { color: var(--muted); font-weight: 600; }
+.viz-root .mod-item .acoes-inline .mod-mini,
+.viz-root .card-compromissos .mod-item .mod-mini {
+  border: 1px solid var(--line) !important; background: #fff !important; color: var(--text-secondary) !important;
+  border-radius: 99px !important; padding: 4px 11px !important;
+}
+
+/* ---------- etiquetas (pílulas) ---------- */
+.viz-root .mod-tag { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: rgba(15,60,40,.06); color: var(--text-secondary); }
+.viz-root .mod-tag.ok { background: rgba(52,211,155,.15); color: #0B7A53; }
+.viz-root .mod-tag.grave { background: rgba(229,72,77,.12); color: #C2272D; }
+.viz-root .mod-tag.alerta { background: rgba(255,194,77,.2); color: #9A5B00; }
+
+/* ---------- chips de seleção (nomes, filtros) ---------- */
+.viz-root .mod-nome { border-radius: 99px; background: #fff; border: 1px solid var(--line); padding: 8px 14px; font-size: 14px; color: var(--text-secondary); }
+.viz-root .mod-nome.sel { background: rgba(14,159,110,.12); border-color: transparent; color: #0B7A53; }
+.viz-root .mod-nome .qt { color: inherit; opacity: .7; }
+
+/* ---------- campos ---------- */
+.viz-root .mod-campo, .viz-root select, .viz-root input[type="text"], .viz-root input[type="number"], .viz-root input[type="date"],
+.viz-root input[type="time"], .viz-root input[type="email"], .viz-root textarea, #tela-login input {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.viz-root .mod-campo:focus, .viz-root select:focus, .viz-root input:focus, .viz-root textarea:focus, #tela-login input:focus {
+  outline: none; border-color: rgba(14,159,110,.55); box-shadow: 0 0 0 3px rgba(14,159,110,.12);
+}
+#app .field input, .saldo-field input, .viz-root .field input {
+  border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 9px 11px;
+}
+#app .field input:focus, .saldo-field input:focus { border: 1px solid rgba(14,159,110,.55); box-shadow: 0 0 0 3px rgba(14,159,110,.12); }
+
+/* ---------- listas e tabelas ---------- */
+.viz-root .mod-item { border-top-color: var(--line); }
+.viz-root .mod-setor { color: var(--muted); letter-spacing: .06em; font-weight: 600; }
+.viz-root .datatable td, .viz-root .datatable th { border-bottom-color: var(--line); }
+.viz-root .datatable thead th { background: #fff; color: var(--muted); font-weight: 600; font-size: 12px; }
+.viz-root .account-row { border-bottom-color: var(--line); }
+
+/* ---------- avisos fortes (faixas marrons) viram cartões suaves ---------- */
+.viz-root .atraso-banner, #app .atraso-banner, .viz-root .conflict-banner, #app .conflict-banner, .viz-root .anomalo-box, #app .anomalo-box {
+  background: rgba(255,194,77,.18) !important; color: #7A4A00 !important; border: 1px solid rgba(217,138,0,.25) !important; border-radius: 16px !important;
+}
+
+/* ---------- abas internas (Entradas / Saídas etc.) ---------- */
+#app .tabs, .viz-root #app .tabs { border-bottom: 0; gap: 6px; background: rgba(15,60,40,.06); padding: 4px; border-radius: 99px; display: inline-flex; }
+#app .tabbtn { text-transform: none; letter-spacing: 0; font-weight: 600; border: 0 !important; border-radius: 99px; padding: 8px 16px; color: var(--text-secondary); background: transparent; }
+#app .tabbtn.active { background: #fff; color: var(--text-primary); box-shadow: 0 1px 2px rgba(16,40,30,.1); }
+
+/* ---------- topo: mês + logomarca ---------- */
+.viz-root .updated { background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--card-shadow); }
+.viz-root .logo-chip { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--card-shadow); }
+.viz-root .updated #mes-global-sel { border-radius: 12px; font-weight: 700; }
+
+/* ---------- navegação: sub-abas em pílula ---------- */
+#hf-subnav {
+  background: rgba(238,242,240,.86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-bottom: 0; gap: 6px; padding: 8px 0; margin: 0 0 14px;
+}
+#hf-subnav button {
+  text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600;
+  border: 1px solid var(--line); border-radius: 99px; background: #fff; color: var(--text-secondary);
+  padding: 8px 15px; margin: 0;
+}
+#hf-subnav button.on { background: rgba(14,159,110,.12); border-color: transparent; color: #0B7A53; }
+
+/* ---------- barra inferior (celular): flutuante, de vidro ---------- */
+#hf-bottomnav {
+  left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255,255,255,.7); border-radius: 26px;
+  background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 10px 30px -10px rgba(16,40,30,.35), 0 1px 2px rgba(16,40,30,.06);
+  padding: 6px;
+}
+#hf-bottomnav button { border-radius: 20px; color: var(--muted); padding: 6px 0; gap: 2px; }
+#hf-bottomnav button svg { width: 21px; height: 21px; }
+#hf-bottomnav button .lbl { font-size: 10.5px; }
+#hf-bottomnav button.on { background: rgba(14,159,110,.12); color: #0B7A53; }
+@media (max-width: 899px) { .viz-root { padding-bottom: 104px; } }
+
+/* ---------- menu lateral (computador) ---------- */
+@media (min-width: 900px) {
+  #hf-sidebar { background: rgba(255,255,255,.7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-right: 1px solid var(--line); padding: 20px 12px; }
+  #hf-sidebar .hf-brand { color: var(--text-primary); letter-spacing: .02em; font-size: 15px; padding: 4px 12px 16px; }
+  #hf-sidebar .hf-brand small { display: block; font-weight: 500; color: var(--muted); font-size: 11.5px; letter-spacing: 0; margin-top: 2px; }
+  #hf-sidebar .hf-area { border-radius: 14px; color: var(--text-secondary); padding: 10px 12px; }
+  #hf-sidebar .hf-area:hover { background: rgba(15,60,40,.05); }
+  #hf-sidebar .hf-area.on { background: rgba(14,159,110,.12); color: #0B7A53; }
+  #hf-sidebar .hf-subs button { border-radius: 10px; color: var(--text-secondary); }
+  #hf-sidebar .hf-subs button.on { color: #0B7A53; background: rgba(14,159,110,.08); }
+}
+
+/* ---------- tela de login ---------- */
+#tela-login { background: radial-gradient(900px 420px at 50% -120px, rgba(52,211,155,.22), transparent 70%), #EEF2F0; }
+#tela-login .caixa { padding: 28px 24px; }
+#tela-login h1 { letter-spacing: -.02em; }
+
+/* ---------- calendário do lançamento ---------- */
+.viz-root .cal-dia, .viz-root [class*="cal"] button { border-radius: 99px; }

@@ -326,7 +326,7 @@ window.initContabil = async function initContabil(){
   var CSS = '<style id="ct-css">'
     + '#mod-contabil .ct-th{display:flex;align-items:center;gap:14px;cursor:pointer}#mod-contabil .ct-bar{flex:1;height:10px;border-radius:99px;background:var(--grid);overflow:hidden}#mod-contabil .ct-bar i{display:block;height:100%;border-radius:99px}'
     + '#mod-contabil .ct-sc{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}#mod-contabil .ct-lv{font-size:13px;font-weight:700}'
-    + '#mod-contabil .ct-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}#mod-contabil .ct-card{cursor:pointer;border-top:4px solid var(--series-1)}#mod-contabil .ct-card .v{font-size:22px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}#mod-contabil .ct-card .s{font-size:12px;color:var(--muted)}'
+    + '#mod-contabil .ct-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}#mod-contabil .ct-card{cursor:pointer}#mod-contabil .ct-card .v{font-size:22px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}#mod-contabil .ct-card .s{font-size:12px;color:var(--muted)}'
     + '#mod-contabil .ct-rl{display:flex;gap:8px;font-size:13px;padding:5px 0;line-height:1.4}#mod-contabil .ct-rl:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--warning)}#mod-contabil .ct-rl.ba:before{background:var(--critical)}#mod-contabil .ct-rl.ok:before{background:var(--good)}'
     + '#mod-contabil .ct-jg{display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr)) 92px;gap:6px;align-items:center;font-size:13px}#mod-contabil .ct-jg input{padding:7px 4px;font-size:14px;text-align:center}#mod-contabil .ct-jg .h{font-size:11px;color:var(--muted);text-align:center}#mod-contabil .ct-jg .w{font-size:11.5px;color:var(--muted);line-height:1.25}'
     + '#mod-contabil .ct-conf{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}#mod-contabil .ct-conf .eq{align-self:center;font-size:22px;font-weight:700;text-align:center}#mod-contabil .ct-conf .mod-item{font-size:13.5px}'
@@ -335,10 +335,10 @@ window.initContabil = async function initContabil(){
     + '#mod-contabil .ct-jg input::-webkit-calendar-picker-indicator{display:none}'
     + '@media(max-width:640px){#mod-contabil .ct-jg input{font-size:13px;padding:7px 2px}#mod-contabil .ct-conf{grid-template-columns:1fr}#mod-contabil .ct-conf .eq{transform:rotate(90deg)}#mod-contabil .ct-jg{grid-template-columns:34px repeat(4,minmax(0,1fr));}#mod-contabil .ct-jg .w{grid-column:2/-1;margin:-2px 0 6px}#mod-contabil .ct-jg .hw{display:none}}'
     + '</style>';
-  var ABAS = [['resumo','Resumo'],['equipe','Equipe e jornada'],['ponto','Ponto'],['obrigacoes','Obrigações'],['vendas','Vendas x notas'],['fechamento','Fechamento']];
+  var ABAS = [['resumo','Visão geral'],['equipe','Equipe e jornada'],['ponto','Ponto'],['obrigacoes','Obrigações'],['vendas','Vendas x notas'],['fechamento','Fechamento']];
   function cab(){
     var meses = []; for (var i = -1; i < 12; i++){ var d = addM(pd(hojeISO().slice(0,7)+'-01'), -i); meses.push(ymOf(d)); }
-    var h = CSS + '<div class="mod-bar"><select class="mod-campo" id="ct-mes" style="max-width:170px">' + meses.map(function(k){ return '<option value="' + k + '"' + (k === S.ym ? ' selected' : '') + '>' + MES[+k.slice(5,7)-1] + ' de ' + k.slice(0,4) + '</option>'; }).join('') + '</select><span class="mod-msg" id="ct-msg"></span></div>';
+    var h = CSS + '<div class="mod-bar"><select class="mod-campo" id="ct-mes" style="max-width:210px;min-width:190px">' + meses.map(function(k){ return '<option value="' + k + '"' + (k === S.ym ? ' selected' : '') + '>' + MES[+k.slice(5,7)-1] + ' de ' + k.slice(0,4) + '</option>'; }).join('') + '</select><span class="mod-msg" id="ct-msg"></span></div>';
     h += '<div class="mod-nomes">' + ABAS.map(function(a){ return '<button class="mod-nome' + (S.aba === a[0] ? ' sel' : '') + '" data-ct-aba="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
     return h;
   }
