@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartaz — Pesquisa de satisfação House Fit</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap">
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#ddd;font-family:"Inter",system-ui,sans-serif;color:#0b0b0b;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .barra{max-width:210mm;margin:14px auto;display:flex;gap:10px;justify-content:center;font-size:14px}
+  .barra button{background:#ff6e00;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+  .folha{width:210mm;height:297mm;margin:0 auto 20px;background:#fff;display:flex;flex-direction:column;align-items:center;text-align:center;padding:20mm 18mm 14mm;position:relative;overflow:hidden}
+  .folha::before{content:"";position:absolute;left:0;right:0;top:0;height:10mm;background:#ff6e00}
+  .folha::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6mm;background:#0b0b0b}
+  .logo{height:34mm;margin-top:4mm}
+  h1{font-size:15mm;line-height:1.02;font-weight:900;margin:12mm 0 4mm;letter-spacing:-.02em}
+  h1 em{font-style:normal;color:#ff6e00}
+  .sub{font-size:6mm;line-height:1.35;color:#333;margin:0 0 10mm;max-width:160mm;font-weight:500}
+  .qr{width:95mm;height:95mm;padding:5mm;border:2.2mm solid #0b0b0b;border-radius:8mm;background:#fff}
+  .qr img{width:100%;height:100%;display:block}
+  .passos{display:flex;gap:8mm;margin-top:11mm;font-size:4.6mm;font-weight:700}
+  .passos div{display:flex;align-items:center;gap:2.5mm}
+  .passos b{display:inline-flex;align-items:center;justify-content:center;width:8mm;height:8mm;border-radius:50%;background:#ff6e00;color:#fff;font-size:4.4mm}
+  .rodape{margin-top:auto;font-size:4mm;color:#555;font-weight:500;padding-bottom:6mm}
+  @media print { html,body{background:#fff} .barra{display:none} .folha{margin:0} }
+</style>
+</head><body>
+<div class="barra"><button onclick="window.print()">Imprimir cartaz (A4)</button></div>
+<div class="folha">
+  <img class="logo" src="logo-housefit.png" alt="House Fit Academia">
+  <h1>Sua opinião<br><em>faz a House</em></h1>
+  <p class="sub">Aponte a câmera do celular para o código e conte como está sendo treinar aqui. Leva menos de 1 minuto.</p>
+  <div class="qr"><img src="qrcode-pesquisa.svg" alt="QR code da pesquisa de satisfação"></div>
+  <div class="passos">
+    <div><b>1</b> Abra a câmera</div>
+    <div><b>2</b> Aponte para o código</div>
+    <div><b>3</b> Responda</div>
+  </div>
+  <div class="rodape">Pesquisa anônima · só a gestão da House Fit vê as respostas</div>
+</div>
+</body></html>

@@ -5066,7 +5066,7 @@ window.initMenu = function initMenu(){
 })();
 
 
-/* ==================== SATISFAÇÃO (planilha do Google Forms) ==================== */
+/* ==================== SATISFAÇÃO (QR code → pesquisa.html → satisfacao_respostas, + planilha antiga do Google Forms) ==================== */
 window.initSatisfacao = async function initSatisfacao(){
   var box = document.getElementById('mod-satisfacao');
   if (!box) return;
@@ -5117,21 +5117,36 @@ window.initSatisfacao = async function initSatisfacao(){
     box.innerHTML = '<div class="card"><h3>Pesquisa de satisfação</h3><div class="mod-vazio">' + esc(msg) + '</div></div>';
   }
 
-  if (!SHEET_CSV_URL){ paintPendente('Ainda não conectada a nenhuma planilha.'); return; }
-
-  var resp, texto;
+  // 1) respostas do QR code (tabela satisfacao_respostas)
+  var sb = window.sb, avisoFonte = '';
+  function pad(x){ return String(x).padStart(2,'0'); }
+  var respostasQR = [];
   try{
-    resp = await fetch(SHEET_CSV_URL);
-    if (!resp.ok) throw new Error('http ' + resp.status);
-    texto = await resp.text();
-  }catch(e){
-    paintPendente('Não consegui carregar a planilha agora. Confira a internet e tente de novo.');
-    return;
+    var rQR = await sb.from('satisfacao_respostas').select('*').order('criado_em', { ascending: true });
+    if (rQR.error) throw rQR.error;
+    respostasQR = (rQR.data || []).map(function(x){
+      var d = new Date(x.criado_em);
+      return {
+        id: 'qr:' + x.id, ts: d.toISOString(),
+        data: pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()),
+        area: x.area || '', nota: x.nota, nps: x.recomendaria, comentario: x.comentario || '',
+        retorno: !!x.quer_retorno, nome: x.nome || '', telefone: x.telefone || '', origem: x.origem === 'qrcode' ? 'QR code' : (x.origem || 'QR code')
+      };
+    });
+  }catch(e){ avisoFonte = 'Não consegui ler as respostas do QR code agora.'; }
+
+  // 2) respostas antigas da planilha do Google Forms
+  var texto = '';
+  if (SHEET_CSV_URL){
+    try{
+      var resp = await fetch(SHEET_CSV_URL);
+      if (!resp.ok) throw new Error('http ' + resp.status);
+      texto = await resp.text();
+    }catch(e){ avisoFonte = (avisoFonte ? avisoFonte + ' ' : '') + 'A planilha antiga do Google não carregou agora.'; }
   }
 
-  var linhas = parseCSV(texto);
-  if (!linhas.length){ paintPendente('A planilha ainda não tem respostas.'); return; }
-  var cabecalho = linhas[0];
+  var linhas = texto ? parseCSV(texto) : [];
+  var cabecalho = linhas[0] || [];
   var idxData = acharColuna(cabecalho, ['carimbo']);
   var idxArea = acharColuna(cabecalho, ['área', 'area']);
   var idxNota = acharColuna(cabecalho, ['nota']);
@@ -5141,9 +5156,13 @@ window.initSatisfacao = async function initSatisfacao(){
   var idxTelefone = acharColuna(cabecalho, ['telefone', 'whats']);
 
   var respostas = linhas.slice(1).map(function(l){
+    var car = idxData >= 0 ? (l[idxData] || '') : '';
+    var mt = /^(\d{2})\/(\d{2})\/(\d{4})\s*(\d{1,2}:\d{2})?/.exec(car);
     return {
-      id: idxData >= 0 ? l[idxData] : '',
-      data: idxData >= 0 ? l[idxData] : '',
+      id: car,
+      ts: mt ? (mt[3] + '-' + mt[2] + '-' + mt[1] + 'T' + (mt[4] || '00:00').padStart(5,'0')) : '',
+      origem: 'Google Forms', nps: null,
+      data: car,
       area: idxArea >= 0 ? l[idxArea] : '',
       nota: idxNota >= 0 ? parseInt(l[idxNota], 10) : null,
       comentario: idxComentario >= 0 ? l[idxComentario] : '',
@@ -5152,8 +5171,9 @@ window.initSatisfacao = async function initSatisfacao(){
       telefone: idxTelefone >= 0 ? l[idxTelefone] : ''
     };
   }).filter(function(r){ return r.comentario || r.area || r.nota; });
+  respostas = respostas.concat(respostasQR).sort(function(a,b){ return String(a.ts).localeCompare(String(b.ts)); });
+  if (!respostas.length && avisoFonte){ paintPendente(avisoFonte); return; }
 
-  var sb = window.sb;
   var lidasSet = {};
   try{
     var rLidas = await sb.from('satisfacao_lidas').select('id');
@@ -5169,6 +5189,9 @@ window.initSatisfacao = async function initSatisfacao(){
     return d && hoje && d.mm === hoje.mm && d.yyyy === hoje.yyyy;
   }).length;
   var pedemRetorno = respostas.filter(function(r){ return r.retorno; }).length;
+  // Indicação (0–10, estilo NPS): % que dão 9–10 menos % que dão 0–6
+  var comNps = respostas.filter(function(r){ return r.nps != null; });
+  var nps = comNps.length ? Math.round((comNps.filter(function(r){ return r.nps >= 9; }).length - comNps.filter(function(r){ return r.nps <= 6; }).length) / comNps.length * 100) : null;
 
   function atualizarResumoGlobal(){
     var naoLidas = respostas.filter(function(r){ return r.id && !lidasSet[r.id]; }).length;
@@ -5190,7 +5213,10 @@ window.initSatisfacao = async function initSatisfacao(){
     h += '<div class="kpi"><h4>Total de respostas</h4><div class="v">' + total + '</div></div>';
     h += '<div class="kpi"><h4>Este mês</h4><div class="v">' + noMes + '</div></div>';
     h += '<div class="kpi"><h4>Não lidas</h4><div class="v">' + window.satisfacaoResumoAtual.naoLidas + '</div></div>';
+    if (nps != null) h += '<div class="kpi"><h4>Indicação (NPS)</h4><div class="v">' + nps + '</div></div>';
     h += '</div>';
+    h += '<div class="card"><h3>QR code da pesquisa</h3><div class="cardsub">O aluno aponta a câmera, responde no celular e a resposta aparece aqui na hora.' + (avisoFonte ? ' ' + esc(avisoFonte) : '') + '</div>';
+    h += '<div class="mod-linha"><a class="btn-dash" href="qrcode-pesquisa.html" target="_blank" rel="noopener">Abrir cartaz para imprimir</a> <a class="mod-mini" href="pesquisa.html?o=teste" target="_blank" rel="noopener">ver a pesquisa</a></div></div>';
 
     if (areasOrdenadas.length){
       h += '<div class="card"><h3>Por área</h3>';
@@ -5207,10 +5233,12 @@ window.initSatisfacao = async function initSatisfacao(){
     } else {
       recentes.forEach(function(r){
         var lida = r.id && lidasSet[r.id];
-        h += '<div class="mod-reg' + (lida ? ' feito' : '') + '"><div class="quando">' + esc(r.data || '—') + (r.area ? ' · ' + esc(r.area) : '') + (r.nota ? ' · nota ' + esc(r.nota) : '') + '</div>';
+        h += '<div class="mod-reg' + (lida ? ' feito' : '') + '"><div class="quando">' + esc(r.data || '—') + (r.area ? ' · ' + esc(r.area) : '') + (r.nota ? ' · nota ' + esc(r.nota) : '') + (r.nps != null ? ' · indicaria ' + esc(r.nps) + '/10' : '') + ' · ' + esc(r.origem) + '</div>';
         h += '<div class="texto">' + esc(r.comentario || '(sem mensagem)') + '</div>';
         if (r.retorno && (r.nome || r.telefone)){
-          h += '<div class="mod-msg">pediu retorno: ' + esc([r.nome, r.telefone].filter(Boolean).join(' · ')) + '</div>';
+          var foneDig = String(r.telefone || '').replace(/\D/g, '');
+          if (foneDig && foneDig.length <= 11) foneDig = '55' + foneDig;
+          h += '<div class="mod-msg">pediu retorno: ' + esc([r.nome, r.telefone].filter(Boolean).join(' · ')) + (foneDig.length >= 12 ? ' · <a href="https://wa.me/' + foneDig + '" target="_blank" rel="noopener">abrir WhatsApp</a>' : '') + '</div>';
         } else if (r.retorno){
           h += '<div class="mod-msg">pediu retorno (sem contato informado)</div>';
         }
@@ -5247,7 +5275,7 @@ window.initSatisfacao = async function initSatisfacao(){
   try{
     var atual = await sb.from('resumo_cache').select('dados').eq('id',1).single();
     var dados = (atual.data && atual.data.dados) || {};
-    dados.satisfacao = { nota_media: media != null ? Math.round(media*10)/10 : null, total_respostas: total, respostas_mes: noMes, pedem_retorno: pedemRetorno };
+    dados.satisfacao = { nota_media: media != null ? Math.round(media*10)/10 : null, total_respostas: total, respostas_mes: noMes, pedem_retorno: pedemRetorno, nps: nps };
     await sb.from('resumo_cache').update({ dados: dados, atualizado_em: new Date().toISOString() }).eq('id',1);
   }catch(e){ /* best-effort */ }
 };
