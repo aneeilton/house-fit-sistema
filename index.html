@@ -3733,6 +3733,39 @@ window.initModulos = async function initModulos(){
   var r4 = await sb.from('checklist_exec').select('*');
   L.checklistExec = (r4.data || []).map(function(e){ return { id:e.id, itemId:e.item_id, ciclo:e.ciclo, data:e.data }; });
 
+  // Itens do checklist que o próprio sistema já comprova (não precisa marcar duas vezes)
+  try{
+    var rEscM = await sb.from('escala_mensal').select('mes');
+    L.escalaMeses = (rEscM.data || []).map(function(x){ return x.mes; });
+    var rCfgC = await sb.from('contabil_config').select('envios').eq('id', 1).maybeSingle();
+    L.contabilEnvios = ((rCfgC.data && rCfgC.data.envios) || []).map(function(x){ return x && x.mes; }).filter(Boolean);
+  }catch(e){ L.escalaMeses = []; L.contabilEnvios = []; }
+  function normChk(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(); }
+  function mesAnteriorChk(ym){ var d = new Date(+ym.slice(0,4), +ym.slice(5,7) - 2, 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); }
+  // devolve null (item comum) ou { ok, fonte, oculto }
+  window.checklistAuto = function(item, ciclo){
+    var t = normChk(item.titulo);
+    if (t === 'fechar caixa' && item.bloco === 'diario'){
+      var temP = (LANCAMENTOS.planos || []).some(function(x){ return x.data === ciclo; });
+      var temS = (LANCAMENTOS.suplementos || []).some(function(x){ return x.data === ciclo; });
+      return { ok: temP && temS, fonte: 'automático: caixa de planos e suplementos lançado no dia' };
+    }
+    if (t === 'montar escala do mes' && item.bloco === 'mensal'){
+      return { ok: (L.escalaMeses || []).indexOf(ciclo) >= 0, fonte: 'automático: escala do mês salva na aba Escala' };
+    }
+    if (/relatorio de notas para d[eé]bora/.test(t) && item.bloco === 'mensal'){
+      return { ok: (L.contabilEnvios || []).indexOf(mesAnteriorChk(ciclo)) >= 0, fonte: 'automático: fechamento do mês anterior enviado em Contábil → Fechamento' };
+    }
+    var mC = t.match(/^contato individual\s*[—–-]\s*(.+)$/);
+    if (mC && window.chaveNome){
+      var k = window.chaveNome(mC[1]);
+      var pessoa = (LANCAMENTOS.colaboradores || []).filter(function(c){ return window.chaveNome(String(c.nome).split(' ')[0]) === k; })[0];
+      if (pessoa && pessoa.ativo === false) return { ok: false, oculto: true };
+    }
+    return null;
+  };
+  window.checklistVisiveis = function(){ return (L.checklistItens || []).filter(function(i){ var a = window.checklistAuto(i, ''); return !(a && a.oculto); }); };
+
   var r5 = await sb.from('checklist_lembretes').select('*').order('data', { ascending:true });
   L.checklistLembretes = (r5.data || []).map(function(l){ return { id:l.id, texto:l.texto, data:l.data }; });
 
@@ -4186,6 +4219,8 @@ window.initModulos = async function initModulos(){
 
   function feito(item){
     var c = cicloAtual(item.bloco);
+    var a = window.checklistAuto(item, c);
+    if (a && a.ok) return true;
     return L.checklistExec.some(function(x){ return x.itemId === item.id && x.ciclo === c; });
   }
   function ultimaExec(item){
@@ -4196,7 +4231,7 @@ window.initModulos = async function initModulos(){
 
   function contagemChecklist(){
     var total = 0, ok = 0;
-    L.checklistItens.forEach(function(i){ total++; if (feito(i)) ok++; });
+    window.checklistVisiveis().forEach(function(i){ total++; if (feito(i)) ok++; });
     return { ok: ok, total: total };
   }
 
@@ -4226,7 +4261,7 @@ window.initModulos = async function initModulos(){
     }
 
     BLOCOS.forEach(function(bl){
-      var itens = L.checklistItens.filter(function(i){ return i.bloco === bl.chave; });
+      var itens = window.checklistVisiveis().filter(function(i){ return i.bloco === bl.chave; });
       if (!itens.length) return;
       h += '<div class="card"><h3>' + bl.titulo + '</h3><div class="cardsub">' + bl.nota + '</div>';
       var setorAtual = '';
@@ -4246,6 +4281,14 @@ window.initModulos = async function initModulos(){
         var titHtml = lk
           ? '<a href="' + lk + '" target="_blank" rel="noopener" class="ck-link">' + esc(i.titulo) + ' ↗</a>'
           : esc(i.titulo);
+        var auto = window.checklistAuto(i, cicloAtual(i.bloco));
+        if (auto && auto.ok){
+          h += '<label class="mod-item feito" title="' + esc(auto.fonte) + '">';
+          h += '<input type="checkbox" checked disabled>';
+          h += '<span class="txt">' + titHtml + '</span><span class="mod-tag ok">automático</span></label>';
+          return;
+        }
+        if (auto && !tag) tag = '<span class="mod-tag" title="' + esc(auto.fonte) + '">marca sozinho</span>';
         h += '<label class="mod-item' + (f ? ' feito' : '') + '">';
         h += '<input type="checkbox" data-item="' + i.id + '" data-bloco="' + i.bloco + '"' + (f ? ' checked' : '') + '>';
         h += '<span class="txt">' + titHtml + '</span>' + tag + '</label>';
@@ -4535,11 +4578,11 @@ window.initMenu = function initMenu(){
   }
 
   function dadosChecklist(){
-    var itens = L.checklistItens || [], exec = L.checklistExec || [];
+    var itens = window.checklistVisiveis ? window.checklistVisiveis() : (L.checklistItens || []), exec = L.checklistExec || [];
     var h = hoje();
     var seg = new Date(h+'T00:00:00'); seg.setDate(seg.getDate() - ((seg.getDay()+6)%7));
     var ciclo = { diario: h, semanal: 'S' + seg.toISOString().slice(0,10), mensal: h.slice(0,7) };
-    function feitoCk(i){ return exec.some(function(x){ return x.itemId === i.id && x.ciclo === ciclo[i.bloco]; }); }
+    function feitoCk(i){ var a = window.checklistAuto && window.checklistAuto(i, ciclo[i.bloco]); if (a && a.ok) return true; return exec.some(function(x){ return x.itemId === i.id && x.ciclo === ciclo[i.bloco]; }); }
     var ok = 0;
     itens.forEach(function(i){ if (feitoCk(i)) ok++; });
     return {
@@ -5413,6 +5456,22 @@ window.initGerencial = async function initGerencial(){
       var confereVenda = Math.abs(c.diferencaVendaBruta) < 0.01;
       h += '<div class="mod-item"><span class="txt">Confronto com a venda bruta</span><span class="mod-tag' + (confereVenda ? ' ok' : ' grave') + '">' + (confereVenda ? 'confere' : 'diferença de ' + brl(Math.abs(c.diferencaVendaBruta))) + '</span></div>';
     }
+    // Confronto com o caixa diário (aba Caixa → Suplementos): mesma venda, registrada em dois lugares
+    (function(){
+      var lista = (typeof LANCAMENTOS !== 'undefined' && LANCAMENTOS.suplementos) ? LANCAMENTOS.suplementos : [];
+      var doMes = lista.filter(function(x){ return String(x.data||'').slice(0,7) === mesSel; });
+      if (!doMes.length) return;
+      var cx = { cartao: 0, dinpix: 0, cred: 0 }, ultimo = '';
+      doMes.forEach(function(x){ cx.cartao += n(x.cartao); cx.dinpix += n(x.dinheiro) + n(x.pix); cx.cred += n(x.crediario); if (x.data > ultimo) ultimo = x.data; });
+      var linhas = [['Cartão', n(dados.cartao), cx.cartao], ['Dinheiro / PIX', n(dados.dinheiro_pix), cx.dinpix], ['Crediário', n(dados.crediario), cx.cred]];
+      var difTot = 0; linhas.forEach(function(l){ difTot += Math.abs(l[1] - l[2]); });
+      h += '<div class="mod-setor" style="margin-top:10px">Confronto com o caixa diário (lançado até ' + ultimo.split('-').reverse().slice(0,2).join('/') + ')</div>';
+      linhas.forEach(function(l){
+        var d = l[1] - l[2], ok = Math.abs(d) < 1;
+        h += '<div class="mod-item"><span class="txt">' + l[0] + ': aqui ' + brl(l[1]) + ' · caixa ' + brl(l[2]) + '</span><span class="mod-tag' + (ok ? ' ok' : (Math.abs(d) > 50 ? ' grave' : '')) + '">' + (ok ? 'confere' : (d > 0 ? '+' : '−') + brl(Math.abs(d))) + '</span></div>';
+      });
+      if (difTot >= 1) h += '<div class="cardsub" style="margin:4px 0 0">Estes campos vêm do relatório do sistema de vendas (que também dá o custo e a margem); o caixa diário é o dinheiro que entrou. Diferença costuma ser venda lançada num dia e recebida noutro, ou este mês salvo antes do último dia.</div>';
+    })();
     h += '<div class="ger-grid2">';
     h += campo('ger-custo', 'Custo venda', dados.custo_venda);
     h += '</div>';
@@ -6126,6 +6185,10 @@ window.initEscala = async function initEscala(){
       if (itemR.data){
         var execR = await sb.from('checklist_exec').select('id').eq('item_id', itemR.data.id).eq('ciclo', mesAtualStr).maybeSingle();
         checklistPendente = !execR.data;
+        if (checklistPendente){
+          var escR = await sb.from('escala_mensal').select('mes').eq('mes', mesAtualStr).maybeSingle();
+          if (escR.data) checklistPendente = false;
+        }
       }
     }catch(e){}
 
