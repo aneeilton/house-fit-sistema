@@ -752,7 +752,6 @@
       <button class="tab" data-view="conciliacao">Conciliação</button>
       <button class="tab" data-view="anual">Anual</button>
       <button class="tab" data-view="contaspagar">Contas a Pagar</button>
-      <button class="tab" data-view="planejado">Projetado</button>
       <button class="tab" data-view="checklist">Checklist</button>
       <button class="tab" data-view="equipe">Equipe</button>
       <button class="tab" data-view="validade">Validade</button>
@@ -780,16 +779,21 @@
       </div>
     </div>
 
-    <!-- VALORES PROJETADOS (contas a pagar) -->
-    <div class="view" id="view-planejado"><div id="mod-planejado"></div></div>
 
     <!-- CONTAS A PAGAR -->
     <div class="view" id="view-contaspagar">
       <div class="kpis" id="kpi-contaspagar"></div>
-      <div class="card">
-        <h3>Detalhamento — Contas a Pagar</h3>
-        <div class="cardsub">Réplica da aba "Contas a pagar", por grupo e item — Realizado alimentado pelas despesas lançadas em Lançamento</div>
+      <div class="card" id="cp-lista">
+        <div class="cp-topo">
+          <div><h3>Contas a pagar do mês</h3>
+          <div class="cardsub">Planejado = valor previsto de cada item (mude em "Editar itens e valores"). Realizado = despesa lançada com o mesmo nome; quando ela existe, a conta fica paga sozinha.</div></div>
+          <button type="button" class="btn-dash" id="cp-editar-toggle">✏️ Editar itens e valores</button>
+        </div>
         <div class="scroll-table"><table class="datatable" id="tabela-contaspagar"></table></div>
+      </div>
+      <div id="cp-editor" style="display:none">
+        <div class="mod-linha" style="margin:0 0 10px"><button type="button" class="btn-dash" id="cp-editar-voltar">← Voltar para a lista de contas</button></div>
+        <div id="mod-planejado"></div>
       </div>
     </div>
 
@@ -1346,14 +1350,15 @@ window.renderPlanejadoCP = function(){
   var base = EXTERNAL.contas_pagar;
   var totalMes = buildContasPagar(ym).total.planejado;
   var h = '<div class="mod-bar"><span id="msg-planejado" class="mod-msg"></span></div>';
-  h += '<div class="card"><h3>Itens e valores projetados — Contas a pagar</h3>';
-  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes e valores e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam. Aparece em Caixa &gt; Contas.</div>';
+  h += '<div class="card"><h3>Editar itens e valores — Contas a pagar</h3>';
+  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes e valores e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam.</div>';
   if (window.__cpPlanErro){
     h += '<div class="mod-aviso alerta">Não consegui carregar os ajustes do banco (' + cpEsc(window.__cpPlanErro) + '). Rode as migrações 012 e 013 no Supabase; enquanto isso valem os valores padrão e não é possível salvar.</div>';
   }
   h += '<div class="mod-item"><span class="txt"><b>Total projetado do mês</b></span><span class="mod-tag">' + cpEsc(fmtBRL(totalMes)) + '</span></div>';
   base.grupos.forEach(function(g, gi){
-    var efet = cpItensEfetivos(ym, g);
+    // pessoas desligadas antes do mês não aparecem (mesma regra da lista de contas)
+    var efet = cpItensEfetivos(ym, g).filter(function(e){ return !(g.nome === 'FOLHA DE PESSOAL' && cpColabForaNoMes(cpColabDoItem(e.nome), ym)); });
     var soma = 0, linhas = '';
     efet.forEach(function(e){
       soma += e.planejado;
@@ -2025,7 +2030,7 @@ window.renderContasPagar = function renderContasPagar() {
   const kpiC = document.getElementById('kpi-contaspagar');
   kpiC.innerHTML = '';
   const pct = cp.total.realizado / cp.total.planejado;
-  kpiC.appendChild(kpiCard('Total planejado — ' + cp.mes, fmtBRL(cp.total.planejado)));
+  kpiC.appendChild(kpiCard('Total planejado — ' + mesLabelTop(ymCp), fmtBRL(cp.total.planejado)));
   kpiC.appendChild(kpiCard('Total realizado', fmtBRL(cp.total.realizado)));
   const restante = cp.total.planejado - cp.total.realizado;
   const cardRestante = document.createElement('div'); cardRestante.className = 'kpi';
@@ -2086,6 +2091,23 @@ window.renderContasPagar = function renderContasPagar() {
   }
 };
 renderContasPagar();
+
+// Contas a pagar + edição dos itens/valores na mesma tela (antes era a aba "Projetado")
+(function(){
+  function modoEdicao(on){
+    var lista = document.getElementById('cp-lista'), ed = document.getElementById('cp-editor');
+    if (!lista || !ed) return;
+    lista.style.display = on ? 'none' : '';
+    ed.style.display = on ? '' : 'none';
+    if (on && window.renderPlanejadoCP) window.renderPlanejadoCP();
+    if (!on && window.renderContasPagar) window.renderContasPagar();
+    window.scrollTo(0, Math.max(0, (on ? ed : lista).getBoundingClientRect().top + window.scrollY - 90));
+  }
+  document.addEventListener('click', function(e){
+    if (e.target.closest && e.target.closest('#cp-editar-toggle')) modoEdicao(true);
+    else if (e.target.closest && e.target.closest('#cp-editar-voltar')) modoEdicao(false);
+  });
+})();
 
 // ================= CONCILIACAO =================
 // ================= CONCILIACAO (tabela dia a dia) =================
@@ -3828,9 +3850,10 @@ window.initModulos = async function initModulos(){
   /* ---- formalização dos colaboradores (#9) ---- */
   var VINCULOS = { clt:'CLT', pj:'PJ', estagio:'Estágio', autonomo:'Autônomo', parceiro:'Parceiro (aula/serviço)' };
   var CARGOS_SUGERIDOS = ['Donos','Gerência','Recepção','Personal','Estagiários','Manutenção','Limpeza','Nutricionista'];
-  var CATEGORIA_ORDEM = ['Donos','Gerência','Recepção','Personal','Estagiários','Manutenção'];
+  var CATEGORIA_ORDEM = ['Donos','Gerência','Recepção','Personal','Estagiários','Manutenção','Limpeza','Parceiros'];
   function catDe(c){
     var cg = (c.cargo || '').trim();
+    if (c.vinculo === 'parceiro') return 'Parceiros';
     if (!cg) return 'Sem categoria';
     var low = cg.toLowerCase();
     if (low.indexOf('dono') === 0 || low.indexOf('propriet') === 0) return 'Donos';
@@ -3902,28 +3925,116 @@ window.initModulos = async function initModulos(){
     var h = '';
     h += '<div class="mod-bar"><span id="msg-equipe" class="mod-msg"></span></div>';
 
-    var proximos = ativos()
-      .map(function(c){ return { nome:c.nome, dias: diasAteAniversario(c.aniversario) }; })
-      .filter(function(c){ return c.dias !== null && c.dias <= 7; })
-      .sort(function(a,b){ return a.dias - b.dias; });
-    h += '<div class="card"><h3>Aniversários próximos</h3>';
-    h += '<div class="cardsub">Para dar tempo de programar alguma coisa — 7 dias de antecedência.</div>';
-    if (proximos.length){
-      proximos.forEach(function(c){
-        var txt = c.dias === 0 ? '🎉 Hoje!' : (c.dias === 1 ? 'amanhã' : 'em ' + c.dias + ' dias');
-        h += '<div class="mod-item"><span class="txt">' + esc(c.nome) + '</span><span class="mod-tag' + (c.dias===0?' ok':'') + '">' + txt + '</span></div>';
-      });
-    } else {
-      h += '<div class="mod-vazio">Nenhum nos próximos 7 dias.</div>';
+    var CAT_COR = { 'Donos':'#0b0b0b', 'Gerência':'#5b4bd6', 'Recepção':'#0E9F6E', 'Personal':'#ff6e00', 'Estagiários':'#2a7de1', 'Manutenção':'#8a6d1f', 'Limpeza':'#0f8fa3', 'Nutricionista':'#b0418f', 'Parceiros':'#b0418f' };
+    var CAT_DESC = { 'Donos':'Sócios da academia', 'Gerência':'Gestão do dia a dia', 'Recepção':'Atendimento e caixa', 'Personal':'Treino e acompanhamento', 'Estagiários':'Apoio no salão', 'Manutenção':'Aparelhos e estrutura', 'Limpeza':'Higiene do espaço', 'Parceiros':'Aulas e serviços de parceiros' };
+    function corCat(cat){ return CAT_COR[cat] || '#6b7a74'; }
+    function iniciais(nome){ var p = nomeLimpo(nome).trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length-1][0] : '')).toUpperCase(); }
+    function brlEq(v){ return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function formColab(c){
+      var f = '<div class="colab-edit eq-form" id="ed-colab-' + c.id + '" style="display:none">';
+      f += '<div class="eq-form-grid">';
+      f += campoLinha('Cargo', '<input class="mod-campo" id="cb-cargo-' + c.id + '" list="cargos-list" value="' + esc(c.cargo) + '">');
+      f += campoLinha('Vínculo', selVinculo('cb-vinc-' + c.id, c.vinculo));
+      f += campoLinha('Salário / valor mensal (R$)', '<input class="mod-campo" id="cb-sal-' + c.id + '" inputmode="decimal" value="' + (c.salario != null ? String(c.salario).replace('.', ',') : '') + '" placeholder="ex.: 1621,00">');
+      f += campoLinha('Admissão', '<input class="mod-campo" type="date" id="cb-adm-' + c.id + '" value="' + isoInput(c.admissao) + '">');
+      f += campoLinha('Aniversário (DD/MM)', '<input class="mod-campo" id="cb-aniv-' + c.id + '" inputmode="numeric" pattern="[0-9/]*" maxlength="5" value="' + esc(mmddParaDDMM(c.aniversario)) + '">');
+      f += campoLinha('Contrato atualizado em', '<input class="mod-campo" type="date" id="cb-contrdt-' + c.id + '" value="' + isoInput(c.contrato_atualizado_em) + '">');
+      f += campoLinha('CREF', '<input class="mod-campo" id="cb-cref-' + c.id + '" value="' + esc(c.cref) + '" placeholder="CREF 000000-G/UF">');
+      f += campoLinha('CREF válido até', '<input class="mod-campo" type="date" id="cb-crefdt-' + c.id + '" value="' + isoInput(c.cref_valido_ate) + '">');
+      f += '</div>';
+      f += '<label class="colab-chk"><input type="checkbox" id="cb-contr-' + c.id + '"' + (c.contrato_assinado ? ' checked' : '') + '> Contrato assinado</label>';
+      f += '<label class="colab-chk"><input type="checkbox" id="cb-aula-' + c.id + '"' + (c.da_aula ? ' checked' : '') + '> Ministra treino / aula (exige CREF)</label>';
+      f += '<label class="colab-chk"><input type="checkbox" id="cb-fer-' + c.id + '"' + (fazFeriado(c.nome) ? ' checked' : '') + '> Participa da escala de feriados</label>';
+      f += campoLinha('Observações', '<textarea class="mod-campo" id="cb-obs-' + c.id + '" style="min-height:56px">' + esc(c.observacoes) + '</textarea>');
+      f += '<div class="eq-form-acoes"><button class="btn-dash" data-salvar-colab="' + c.id + '">Salvar</button> <span class="mod-msg" id="cb-msg-' + c.id + '"></span>';
+      f += '<button class="mod-mini eq-demitir" data-demitir-colab="' + c.id + '">desligar</button></div>';
+      f += '<div id="dem-' + c.id + '" style="display:none" class="eq-dem">';
+      f += campoLinha('Data do desligamento', '<input class="mod-campo" type="date" id="dem-data-' + c.id + '" value="' + hojeISO() + '" style="max-width:170px">');
+      f += '<div class="cardsub" style="margin:2px 0 6px">A pessoa vai para a lista de inativos e sai da Equipe, da Escala e da folha nas Contas a pagar. O histórico é mantido.</div>';
+      f += '<div class="mod-linha"><button class="btn-dash" data-dem-ok="' + c.id + '">Confirmar desligamento</button></div>';
+      f += '</div></div>';
+      return f;
     }
+    function formDono(c){
+      var f = '<div class="colab-edit eq-form" id="ed-colab-' + c.id + '" style="display:none">';
+      f += campoLinha('Aniversário (DD/MM)', '<input class="mod-campo" id="cb-aniv-' + c.id + '" inputmode="numeric" pattern="[0-9/]*" maxlength="5" value="' + esc(mmddParaDDMM(c.aniversario)) + '" style="max-width:110px">');
+      f += '<div class="eq-form-acoes"><button class="btn-dash" data-salvar-colab="' + c.id + '">Salvar</button> <span class="mod-msg" id="cb-msg-' + c.id + '"></span></div></div>';
+      return f;
+    }
+
+    var lista = ativos();
+    var pendTot = 0, folha = 0;
+    lista.forEach(function(c){ if (catDe(c) !== 'Donos'){ pendTot += statusColab(c).pend; if (c.salario) folha += Number(c.salario); } });
+    var proximos = lista
+      .map(function(c){ return { nome:c.nome, dias: diasAteAniversario(c.aniversario) }; })
+      .filter(function(c){ return c.dias !== null && c.dias <= 30; })
+      .sort(function(a,b){ return a.dias - b.dias; });
+
+    /* ---- resumo no topo ---- */
+    h += '<div class="eq-resumo">';
+    h += '<div class="eq-kpi"><span class="eq-kpi-n">' + lista.length + '</span><span class="eq-kpi-l">pessoas ativas</span></div>';
+    h += '<div class="eq-kpi' + (pendTot ? ' alerta' : ' ok') + '"><span class="eq-kpi-n">' + pendTot + '</span><span class="eq-kpi-l">' + (pendTot === 1 ? 'pendência' : 'pendências') + ' de cadastro</span></div>';
+    h += '<div class="eq-kpi"><span class="eq-kpi-n">' + (folha ? brlEq(folha) : '—') + '</span><span class="eq-kpi-l">valores mensais cadastrados</span></div>';
+    var prox = proximos[0];
+    h += '<div class="eq-kpi"><span class="eq-kpi-n">' + (prox ? '🎂 ' + esc(nomeLimpo(prox.nome).split(' ')[0]) : '—') + '</span><span class="eq-kpi-l">' + (prox ? (prox.dias === 0 ? 'aniversário hoje!' : (prox.dias === 1 ? 'aniversário amanhã' : 'aniversário em ' + prox.dias + ' dias')) : 'sem aniversário em 30 dias') + '</span></div>';
     h += '</div>';
 
-    h += '<div class="card"><h3>Registrar</h3>';
+    /* ---- um card por cargo ---- */
+    var porCat = {};
+    lista.forEach(function(c){ var k = catDe(c); (porCat[k] = porCat[k] || []).push(c); });
+    var cats = CATEGORIA_ORDEM.filter(function(k){ return porCat[k]; });
+    Object.keys(porCat).forEach(function(k){ if (cats.indexOf(k) === -1) cats.push(k); });
+
+    h += '<div class="eq-cargos">';
+    cats.forEach(function(cat){
+      var cor = corCat(cat), pessoas = porCat[cat].slice().sort(function(a,b){ return nomeLimpo(a.nome).localeCompare(nomeLimpo(b.nome)); });
+      h += '<div class="card eq-cargo" style="--eq-cor:' + cor + '">';
+      h += '<div class="eq-cargo-head"><div><h3>' + esc(cat) + '</h3><div class="eq-cargo-sub">' + esc(CAT_DESC[cat] || 'Equipe') + '</div></div><span class="eq-cargo-qt">' + pessoas.length + '</span></div>';
+      pessoas.forEach(function(c){
+        var dono = cat === 'Donos';
+        var s = dono ? { pills: [], pend: 0 } : statusColab(c);
+        h += '<div class="eq-pessoa">';
+        h += '<div class="eq-linha"><div class="eq-av">' + esc(iniciais(c.nome)) + '</div>';
+        h += '<div class="eq-info"><div class="eq-nome">' + esc(nomeLimpo(c.nome)) + '</div>';
+        var sub = [];
+        if (dono) sub.push('proprietário(a)');
+        else {
+          sub.push(c.vinculo ? (VINCULOS[c.vinculo] || c.vinculo) : 'sem vínculo');
+          if (c.salario) sub.push(brlEq(c.salario) + '/mês');
+          if (c.admissao) sub.push('desde ' + isoParaBR(c.admissao));
+        }
+        if (c.aniversario) sub.push('🎂 ' + mmddParaDDMM(c.aniversario));
+        h += '<div class="eq-sub">' + esc(sub.join(' · ')) + '</div></div>';
+        if (!dono) h += s.pend ? '<span class="eq-status pend">' + s.pend + ' pend.</span>' : '<span class="eq-status ok">em dia</span>';
+        h += '<button class="mod-mini eq-editar" data-editar-colab="' + c.id + '">editar</button></div>';
+        var pills = s.pills.filter(function(p){ return !/^R\$/.test(p.t) && !(VINCULOS[c.vinculo] && p.t === VINCULOS[c.vinculo]); });
+        if (pills.length){
+          h += '<div class="eq-pills">';
+          pills.forEach(function(p){ h += '<span class="eq-pill' + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>'; });
+          h += '</div>';
+        }
+        h += dono ? formDono(c) : formColab(c);
+        h += '</div>';
+      });
+      h += '</div>';
+    });
+    h += '</div>';
+
+    /* ---- adicionar ---- */
+    h += '<datalist id="cargos-list">' + CARGOS_SUGERIDOS.map(function(x){ return '<option value="' + x + '">'; }).join('') + '</datalist>';
+    h += '<div class="card eq-add"><h3>Adicionar pessoa</h3><div class="cardsub">Depois de adicionar, toque em "editar" para completar vínculo, salário e contrato.</div>';
+    h += '<div class="mod-linha"><input class="mod-campo" id="eq-novo" placeholder="Nome" style="max-width:200px">';
+    h += '<input class="mod-campo" id="eq-novo-cargo" list="cargos-list" placeholder="Cargo" style="max-width:160px">';
+    h += '<button class="btn-dash" id="eq-add">Adicionar</button></div></div>';
+
+    /* ---- registros ---- */
+    h += '<div class="card"><h3>Registros da equipe</h3>';
     h += '<div class="cardsub">Toque no nome e escreva o que aconteceu, do jeito que você contaria na reunião.</div>';
     h += '<div class="mod-nomes">';
-    ativos().forEach(function(c){
+    lista.filter(function(c){ return catDe(c) !== 'Donos'; }).forEach(function(c){
       var q = L.registrosEquipe.filter(function(r){ return r.colaborador === c.nome; }).length;
-      h += '<button class="mod-nome' + (colabSel === c.nome ? ' sel' : '') + '" data-nome="' + esc(c.nome) + '">' + esc(nomeLimpo(c.nome)) + '<span class="qt">' + q + '</span></button>';
+      h += '<button class="mod-nome' + (colabSel === c.nome ? ' sel' : '') + '" data-nome="' + esc(c.nome) + '">' + esc(nomeLimpo(c.nome)) + (q ? '<span class="qt">' + q + '</span>' : '') + '</button>';
     });
     h += '</div>';
     if (colabSel){
@@ -3932,93 +4043,34 @@ window.initModulos = async function initModulos(){
       h += '<div class="mod-linha"><button class="btn-dash" id="eq-salvar">Salvar registro</button>';
       h += '<button class="btn-dash" id="eq-cancelar">Cancelar</button></div>';
     }
+    var comRegs = L.colaboradores.filter(function(c){ return registrosDe(c.nome).length; });
+    if (comRegs.length){
+      comRegs.forEach(function(c){
+        h += '<div class="mod-setor">' + esc(nomeLimpo(c.nome)) + (c.ativo === false ? ' · inativo' : '') + '</div>';
+        registrosDe(c.nome).forEach(function(r){
+          h += '<div class="mod-reg"><div class="quando">' + fmtBR(r.data) + '</div>';
+          h += '<div class="texto">' + esc(r.texto) + '</div>';
+          h += '<button class="mod-mini" data-del-reg="' + r.id + '">apagar</button></div>';
+        });
+      });
+    } else {
+      h += '<div class="mod-vazio" style="margin-top:6px">Nenhum registro ainda.</div>';
+    }
     h += '</div>';
 
-    h += '<div class="card"><h3>Colaboradores</h3>';
-    h += '<div class="cardsub">Separados por categoria. "Editar" abre vínculo, contrato e (se dá aula) CREF. Vermelho = pendência. Donos entram só para lembrar o aniversário.</div>';
-
-    var porCat = {};
-    ativos().forEach(function(c){ var k = catDe(c); (porCat[k] = porCat[k] || []).push(c); });
-    var cats = CATEGORIA_ORDEM.filter(function(k){ return porCat[k]; });
-    Object.keys(porCat).forEach(function(k){ if (cats.indexOf(k) === -1) cats.push(k); });
-
-    cats.forEach(function(cat){
-      h += '<div class="mod-setor">' + esc(cat) + '</div>';
-      porCat[cat].slice().sort(function(a,b){ return nomeLimpo(a.nome).localeCompare(nomeLimpo(b.nome)); }).forEach(function(c){
-        h += '<div class="colab-bloco">';
-        if (cat === 'Donos'){
-          h += '<div class="mod-item"><span class="txt"><b>' + esc(nomeLimpo(c.nome)) + '</b> <span class="mod-msg">· proprietário(a)</span></span>';
-          h += '<span class="mod-tag">' + (c.aniversario ? '🎂 ' + esc(mmddParaDDMM(c.aniversario)) : 'aniversário não definido') + '</span></div>';
-          h += '<button class="mod-mini" data-editar-colab="' + c.id + '">editar</button>';
-          h += '<div class="colab-edit" id="ed-colab-' + c.id + '" style="display:none">';
-          h += campoLinha('Aniversário (DD/MM)', '<input class="mod-campo" id="cb-aniv-' + c.id + '" inputmode="numeric" pattern="[0-9/]*" maxlength="5" value="' + esc(mmddParaDDMM(c.aniversario)) + '" style="max-width:110px">');
-          h += '<div class="mod-linha"><button class="btn-dash" data-salvar-colab="' + c.id + '">Salvar</button> <span class="mod-msg" id="cb-msg-' + c.id + '"></span></div>';
-          h += '</div></div>';
-          return;
-        }
-        var s = statusColab(c);
-        h += '<div class="mod-item"><span class="txt"><b>' + esc(nomeLimpo(c.nome)) + '</b></span>';
-        h += (s.pend ? '<span class="mod-tag grave">' + s.pend + ' pend.</span>' : '<span class="mod-tag ok">ok</span>');
-        h += '</div>';
-        h += '<div class="colab-pills">';
-        s.pills.forEach(function(p){ h += '<span class="mod-tag' + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>'; });
-        h += '</div>';
-        h += '<button class="mod-mini" data-editar-colab="' + c.id + '">editar</button>';
-        h += '<div class="colab-edit" id="ed-colab-' + c.id + '" style="display:none">';
-        h += campoLinha('Cargo', '<input class="mod-campo" id="cb-cargo-' + c.id + '" list="cargos-list" value="' + esc(c.cargo) + '" style="max-width:200px">');
-        h += campoLinha('Vínculo', selVinculo('cb-vinc-' + c.id, c.vinculo));
-        h += campoLinha('Salário / valor mensal (R$)', '<input class="mod-campo" id="cb-sal-' + c.id + '" inputmode="decimal" value="' + (c.salario != null ? String(c.salario).replace('.', ',') : '') + '" placeholder="ex.: 1621,00" style="max-width:140px">');
-        h += campoLinha('Admissão', '<input class="mod-campo" type="date" id="cb-adm-' + c.id + '" value="' + isoInput(c.admissao) + '" style="max-width:170px">');
-        h += '<label class="colab-chk"><input type="checkbox" id="cb-contr-' + c.id + '"' + (c.contrato_assinado ? ' checked' : '') + '> Contrato assinado</label>';
-        h += campoLinha('Contrato atualizado em', '<input class="mod-campo" type="date" id="cb-contrdt-' + c.id + '" value="' + isoInput(c.contrato_atualizado_em) + '" style="max-width:170px">');
-        h += '<label class="colab-chk"><input type="checkbox" id="cb-aula-' + c.id + '"' + (c.da_aula ? ' checked' : '') + '> Ministra treino / aula (exige CREF)</label>';
-        h += campoLinha('CREF', '<input class="mod-campo" id="cb-cref-' + c.id + '" value="' + esc(c.cref) + '" placeholder="CREF 000000-G/UF" style="max-width:200px">');
-        h += campoLinha('CREF válido até', '<input class="mod-campo" type="date" id="cb-crefdt-' + c.id + '" value="' + isoInput(c.cref_valido_ate) + '" style="max-width:170px">');
-        h += campoLinha('Aniversário (DD/MM)', '<input class="mod-campo" id="cb-aniv-' + c.id + '" inputmode="numeric" pattern="[0-9/]*" maxlength="5" value="' + esc(mmddParaDDMM(c.aniversario)) + '" style="max-width:110px">');
-        h += campoLinha('Observações', '<textarea class="mod-campo" id="cb-obs-' + c.id + '" style="min-height:60px">' + esc(c.observacoes) + '</textarea>');
-        h += '<label class="colab-chk"><input type="checkbox" id="cb-fer-' + c.id + '"' + (fazFeriado(c.nome) ? ' checked' : '') + '> Participa da escala de feriados</label>';
-        h += '<div class="mod-linha"><button class="btn-dash" data-salvar-colab="' + c.id + '">Salvar</button> <span class="mod-msg" id="cb-msg-' + c.id + '"></span></div>';
-        h += '<div class="mod-linha" style="margin-top:6px"><button class="mod-mini" data-demitir-colab="' + c.id + '">demitir</button></div>';
-        h += '<div id="dem-' + c.id + '" style="display:none">';
-        h += campoLinha('Data da demissão', '<input class="mod-campo" type="date" id="dem-data-' + c.id + '" value="' + hojeISO() + '" style="max-width:170px">');
-        h += '<div class="cardsub" style="margin:2px 0 6px">A pessoa vai para a lista de inativos e sai da Equipe e das listas da Escala. O histórico de registros é mantido.</div>';
-        h += '<div class="mod-linha"><button class="btn-dash" data-dem-ok="' + c.id + '">Confirmar demissão</button></div>';
-        h += '</div>';
-        h += '</div></div>';
-      });
-    });
-    h += '<datalist id="cargos-list">' + CARGOS_SUGERIDOS.map(function(x){ return '<option value="' + x + '">'; }).join('') + '</datalist>';
-    h += '<div class="mod-linha" style="margin-top:12px">';
-    h += '<input class="mod-campo" id="eq-novo" placeholder="Nome" style="max-width:150px">';
-    h += '<input class="mod-campo" id="eq-novo-cargo" list="cargos-list" placeholder="Cargo" style="max-width:130px">';
-    h += '<button class="btn-dash" id="eq-add">Adicionar</button></div></div>';
-
+    /* ---- inativos (recolhido) ---- */
     var inativos = L.colaboradores.filter(function(c){ return c.ativo === false; })
       .sort(function(a,b){ return nomeLimpo(a.nome).localeCompare(nomeLimpo(b.nome)); });
-    h += '<div class="card"><h3>Colaboradores inativos <span class="mod-msg">· ' + inativos.length + '</span></h3>';
-    h += '<div class="cardsub">Quem foi demitido fica aqui, com o histórico de registros preservado. "Reativar" devolve a pessoa para a Equipe.</div>';
-    if (!inativos.length) h += '<div class="mod-vazio">Nenhum colaborador inativo.</div>';
+    h += '<details class="card eq-inativos"><summary><h3 style="display:inline">Desligados</h3> <span class="mod-msg">· ' + inativos.length + '</span></summary>';
+    h += '<div class="cardsub" style="margin-top:8px">O histórico fica preservado. "Reativar" devolve a pessoa para a Equipe.</div>';
+    if (!inativos.length) h += '<div class="mod-vazio">Ninguém desligado.</div>';
     inativos.forEach(function(c){
-      h += '<div class="colab-bloco"><div class="mod-item"><span class="txt"><b>' + esc(nomeLimpo(c.nome)) + '</b> <span class="mod-msg">· ' + esc(c.cargo || 'sem cargo') + ' · demitido em ' + esc(fmtBR(c.demissao)) + '</span></span></div>';
+      h += '<div class="eq-linha eq-inativo"><div class="eq-av">' + esc(iniciais(c.nome)) + '</div><div class="eq-info"><div class="eq-nome">' + esc(nomeLimpo(c.nome)) + '</div>';
+      h += '<div class="eq-sub">' + esc((c.cargo || 'sem cargo') + (c.demissao ? ' · saiu em ' + fmtBR(c.demissao) : '')) + '</div></div>';
       h += '<button class="mod-mini" data-reativar-colab="' + c.id + '">reativar</button></div>';
     });
-    h += '</div>';
+    h += '</details>';
 
-    L.colaboradores.forEach(function(c){
-      var regs = registrosDe(c.nome);
-      if (!regs.length) return;
-      h += '<div class="card"><h3>' + esc(nomeLimpo(c.nome)) + (c.ativo === false ? ' <span class="mod-msg">· inativo</span>' : '') + '</h3>';
-      regs.forEach(function(r){
-        h += '<div class="mod-reg"><div class="quando">' + fmtBR(r.data) + '</div>';
-        h += '<div class="texto">' + esc(r.texto) + '</div>';
-        h += '<button class="mod-mini" data-del-reg="' + r.id + '">apagar</button></div>';
-      });
-      h += '</div>';
-    });
-
-    if (!L.registrosEquipe.length){
-      h += '<div class="card"><div class="mod-vazio">Nenhum registro ainda. O primeiro aparece aqui, agrupado por pessoa.</div></div>';
-    }
     box.innerHTML = h;
 
     var ta = document.getElementById('eq-texto');
@@ -6569,7 +6621,7 @@ window.initPreventivo = async function initPreventivo(){
 
     var AREAS = [
       { id:'hoje',      label:'Início',    views:['inicio'],                                  subs:[] },
-      { id:'caixa',     label:'Caixa',     views:['lancamento','conciliacao','contaspagar','planejado'],  subs:['Lançar','Conferir','Contas','Projetado'] },
+      { id:'caixa',     label:'Caixa',     views:['lancamento','conciliacao','contaspagar'],  subs:['Lançar','Conferir','Contas a pagar'] },
       { id:'operacao',  label:'Operação',  views:['checklist','validade','preventivo'],       subs:['Checklist','Validade','Preventivo'] },
       { id:'equipe',    label:'Equipe',    views:['equipe','escala','satisfacao'],            subs:['Equipe','Escala','Satisfação'] },
       { id:'contabil',  label:'Contábil',  views:['contabil','documentacao'],                 subs:['Contábil','Documentação'] },
