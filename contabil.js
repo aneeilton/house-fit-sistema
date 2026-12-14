@@ -186,7 +186,26 @@ window.initContabil = async function initContabil(){
     });
     return L.sort(function(a,b){ return a.d - b.d || a.t.localeCompare(b.t); });
   }
-  function feito(k){ return !!S.obr[k]; }
+  /* Obrigação dada como cumprida pela despesa lançada (não precisa marcar à mão):
+     FGTS, INSS e DAS pelo pagamento no mês do vencimento; salários quando cada pessoa da folha
+     tem um pagamento em "Folha de pessoal" entre o dia 15 do mês trabalhado e o dia 10 seguinte. */
+  var AUTO_RE = { fgts:/\bfgts\b/, inss:/\binss\b|\birrf\b|dctf/, das:/\bdas\b|simples nacional/ };
+  function despesaQuita(k){
+    var p = String(k).split(':'), tipo = p[0], D = ((window.LANCAMENTOS||{}).despesas||[]);
+    if (AUTO_RE[tipo] && p[1]){
+      var ymPag = ymOf(addM(pd(p[1] + '-01'), 1));
+      return D.some(function(e){ return String(e.data).slice(0,7) === ymPag && AUTO_RE[tipo].test(norm(e.descricao)); });
+    }
+    if (tipo === 'sal' && p[1]){
+      var ini = dk(new Date(+p[1].slice(0,4), +p[1].slice(5,7)-2, 15)), fim = p[1] + '-10';
+      var folha = S.col.filter(function(c){ return c.ativo !== false && (c.vinculo === 'clt' || c.vinculo === 'estagio'); });
+      if (!folha.length) return false;
+      var pagos = D.filter(function(e){ var d = String(e.data).slice(0,10); return e.categoria === 'Folha de pessoal' && d >= ini && d <= fim; }).map(colabDaDespesa);
+      return folha.every(function(c){ return pagos.some(function(x){ return x && x.id === c.id; }); });
+    }
+    return false;
+  }
+  function feito(k){ return !!S.obr[k] || despesaQuita(k); }
 
   /* ---------------- vendas x notas ---------------- */
   function vendas(ym){
@@ -420,7 +439,7 @@ window.initContabil = async function initContabil(){
     var A = agendaMes(S.ym), hoje = T0(), ok = A.filter(function(x){ return feito(x.k); }).length;
     var h = '<div class="card"><h3>Obrigações de ' + MES[+S.ym.slice(5,7)-1] + '</h3><div class="cardsub">' + ok + ' de ' + A.length + ' feitas. Marque quando cumprir. As datas já caem no dia útil.</div>';
     A.forEach(function(x){ var late = !feito(x.k) && x.d < hoje, dd = Math.round((x.d - hoje)/864e5);
-      h += '<div class="mod-item' + (feito(x.k) ? ' feito' : '') + '"><input type="checkbox" data-ct-chk="' + esc(x.k) + '"' + (feito(x.k) ? ' checked' : '') + '><span class="txt"><b>' + esc(x.t) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(x.sub) + '</span></span><span class="mod-tag ' + (feito(x.k) ? 'ok' : late ? 'grave' : dd <= 5 ? 'alerta' : '') + '">' + fd(x.d) + (feito(x.k) ? ' · feito' : late ? ' · atrasado' : dd === 0 ? ' · hoje' : '') + '</span></div>'; });
+      h += '<div class="mod-item' + (feito(x.k) ? ' feito' : '') + '"><input type="checkbox" data-ct-chk="' + esc(x.k) + '"' + (feito(x.k) ? ' checked' : '') + '><span class="txt"><b>' + esc(x.t) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(x.sub) + '</span></span><span class="mod-tag ' + (feito(x.k) ? 'ok' : late ? 'grave' : dd <= 5 ? 'alerta' : '') + '">' + fd(x.d) + (feito(x.k) ? (!S.obr[x.k] ? ' · pago (despesa lançada)' : ' · feito') : late ? ' · atrasado' : dd === 0 ? ' · hoje' : '') + '</span></div>'; });
     h += '</div>';
     h += '<div class="card" style="margin-top:12px"><h3>Regime de impostos</h3><div class="cardsub">Define qual guia aparece na agenda e a estimativa do imposto.</div><div class="mod-linha"><select class="mod-campo" id="ct-reg" style="max-width:200px">' + [['simples','Simples Nacional'],['mei','MEI'],['presumido','Lucro Presumido']].map(function(o){ return '<option value="' + o[0] + '"' + ((S.cfg.regime || 'simples') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><input class="mod-campo" id="ct-aliq" placeholder="Alíquota % (da ' + OFFICE.curto + ')" inputmode="decimal" value="' + esc(S.cfg.aliquota != null ? String(S.cfg.aliquota).replace('.',',') : '') + '" style="max-width:190px"><input class="mod-campo" id="ct-cnpj" placeholder="CNPJ" value="' + esc(S.cfg.cnpj || '') + '" style="max-width:200px"><button class="btn-dash" data-ct-cfg="1">Salvar</button></div></div>';
     return h;
@@ -596,6 +615,7 @@ window.initContabil = async function initContabil(){
     ov.addEventListener('click', function(ev){ var b = ev.target.closest('[data-id],[data-x]'); if (ev.target === ov || (b && b.dataset.x)){ ov.remove(); return; } if (b){ var c = lista.filter(function(x){ return String(x.id) === b.dataset.id; })[0]; ov.remove(); if (c) cb(c); } });
     document.body.appendChild(ov);
   }
+  window.contabilColabDaDespesa = function(e){ try { return colabDaDespesa(e); } catch(x){ return null; } };
   window.contabilDocDespesa = async function(e, tipo){
     if (!e) return;
     var go = async function(c){ try { await entregar(await pdfColab(tipo, c, e)); } catch(x){ console.error(x); alert('Não consegui gerar o PDF. Confira a internet e tente de novo.'); } };
