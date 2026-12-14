@@ -137,6 +137,11 @@ document.addEventListener('click', function(e){
     el('areas').querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x.dataset.area === estado.area); });
   }
 });
+// QR colado num aparelho: já deixa a área "Aparelhos" marcada
+if (new URLSearchParams(location.search).get('o') === 'aparelho'){
+  estado.area = 'Aparelhos';
+  el('areas').querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x.dataset.area === 'Aparelhos'); });
+}
 el('retorno').addEventListener('change', function(){ el('contato').style.display = this.checked ? 'block' : 'none'; });
 
 el('enviar').addEventListener('click', async function(){

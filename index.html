@@ -5130,7 +5130,7 @@ window.initSatisfacao = async function initSatisfacao(){
         id: 'qr:' + x.id, ts: d.toISOString(),
         data: pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()),
         area: x.area || '', nota: x.nota, nps: x.recomendaria, comentario: x.comentario || '',
-        retorno: !!x.quer_retorno, nome: x.nome || '', telefone: x.telefone || '', origem: x.origem === 'qrcode' ? 'QR code' : (x.origem || 'QR code')
+        retorno: !!x.quer_retorno, nome: x.nome || '', telefone: x.telefone || '', origem: ({ qrcode: 'QR code (cartaz)', aparelho: 'QR code (aparelho)' })[x.origem] || x.origem || 'QR code'
       };
     });
   }catch(e){ avisoFonte = 'Não consegui ler as respostas do QR code agora.'; }
@@ -5216,7 +5216,7 @@ window.initSatisfacao = async function initSatisfacao(){
     if (nps != null) h += '<div class="kpi"><h4>Indicação (NPS)</h4><div class="v">' + nps + '</div></div>';
     h += '</div>';
     h += '<div class="card"><h3>QR code da pesquisa</h3><div class="cardsub">O aluno aponta a câmera, responde no celular e a resposta aparece aqui na hora.' + (avisoFonte ? ' ' + esc(avisoFonte) : '') + '</div>';
-    h += '<div class="mod-linha"><a class="btn-dash" href="qrcode-pesquisa.html" target="_blank" rel="noopener">Abrir cartaz para imprimir</a> <a class="mod-mini" href="pesquisa.html?o=teste" target="_blank" rel="noopener">ver a pesquisa</a></div></div>';
+    h += '<div class="mod-linha"><a class="btn-dash" href="qrcode-pesquisa.html" target="_blank" rel="noopener">Cartaz A4</a> <a class="btn-dash" href="qrcode-adesivos.html" target="_blank" rel="noopener">4 adesivos por folha (aparelhos)</a> <a class="mod-mini" href="pesquisa.html?o=teste" target="_blank" rel="noopener">ver a pesquisa</a></div></div>';
 
     if (areasOrdenadas.length){
       h += '<div class="card"><h3>Por área</h3>';

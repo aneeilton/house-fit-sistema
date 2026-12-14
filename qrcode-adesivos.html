@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adesivos — Pesquisa de satisfação House Fit (4 por folha)</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap">
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#ddd;font-family:"Inter",system-ui,sans-serif;color:#0b0b0b;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .barra{max-width:210mm;margin:14px auto;display:flex;gap:10px;justify-content:center;align-items:center;font-size:13px;color:#444;flex-wrap:wrap;text-align:center}
+  .barra button{background:#ff6e00;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .folha{width:210mm;height:297mm;margin:0 auto 20px;background:#fff;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;position:relative}
+  /* linhas de corte */
+  .folha::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:0.3mm dashed #b5b5b5}
+  .folha::after{content:"";position:absolute;top:50%;left:0;right:0;border-top:0.3mm dashed #b5b5b5}
+  .ad{display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:9mm 8mm 7mm;position:relative;overflow:hidden}
+  .ad .faixa{position:absolute;left:6mm;right:6mm;top:5mm;height:2.2mm;background:#ff6e00;border-radius:2mm}
+  .ad img.logo{height:15mm;margin-top:3mm}
+  .ad h2{font-size:7.2mm;line-height:1.05;font-weight:900;margin:3mm 0 0;letter-spacing:-.02em}
+  .ad h2 em{font-style:normal;color:#ff6e00}
+  .ad .qr{width:62mm;height:62mm;padding:3mm;border:1.4mm solid #0b0b0b;border-radius:5mm;background:#fff;margin:3mm 0}
+  .ad .qr img{width:100%;height:100%;display:block}
+  .ad .txt{font-size:3.7mm;line-height:1.3;font-weight:700}
+  .ad .txt small{display:block;font-weight:500;color:#666;font-size:3mm;margin-top:1mm}
+  @media print { html,body{background:#fff} .barra{display:none} .folha{margin:0} }
+</style>
+</head><body>
+<div class="barra">
+  <button onclick="window.print()">Imprimir (A4, 4 adesivos)</button>
+  <span>Cada adesivo tem 10,5 × 14,8 cm. Corte nas linhas tracejadas.<br>Imprima em 100% / "tamanho real" (sem "ajustar à página").</span>
+</div>
+<div class="folha" id="folha"></div>
+<script>
+  var h = '';
+  for (var i = 0; i < 4; i++){
+    h += '<div class="ad"><div class="faixa"></div>'
+      + '<img class="logo" src="logo-housefit.png" alt="House Fit Academia">'
+      + '<h2>Como está<br><em>este aparelho?</em></h2>'
+      + '<div class="qr"><img src="qrcode-aparelho.svg" alt="QR code da pesquisa"></div>'
+      + '<div class="txt">Aponte a câmera e dê sua opinião<small>Leva menos de 1 minuto · anônimo</small></div>'
+      + '</div>';
+  }
+  document.getElementById('folha').innerHTML = h;
+</script>
+</body></html>
