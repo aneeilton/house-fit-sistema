@@ -328,3 +328,49 @@ body::before {
 .viz-root .logo-chip { background: #fff; }
 .viz-root .datatable thead th { background: transparent; }
 #tela-login { background: transparent; }
+
+/* ================= VIDRO REFINADO (estilo "liquid glass") =================
+   reflexo diagonal + borda iluminada em cima e à esquerda + brilho que segue o toque.
+   Tudo em camadas de fundo, sem mexer no conteúdo. */
+.viz-root .card, .viz-root .kpi, .viz-root .account-card, #app .card, #tela-login .caixa,
+.viz-root .hoje-kpis .k, .viz-root .eq-kpi, .viz-root .updated,
+#hf-bottomnav, #hf-atalhos, #hf-fim {
+  --gx: 50%; --gy: -40%; --ga: 0;
+  background-image:
+    radial-gradient(260px circle at var(--gx) var(--gy), rgba(255,255,255,calc(.55 * var(--ga))), transparent 70%),
+    linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 38%, rgba(255,255,255,0) 60%, rgba(255,255,255,.18) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.95),
+    inset 1px 0 0 rgba(255,255,255,.55),
+    inset 0 -1px 0 rgba(0,0,0,.05),
+    0 14px 34px -16px rgba(0,0,0,.30),
+    0 1px 2px rgba(0,0,0,.05);
+  transition: --ga .35s ease;
+}
+@property --ga { syntax: '<number>'; inherits: false; initial-value: 0; }
+.hf-luz { --ga: 1 !important; }
+
+/* barra de baixo: o selecionado vira uma pílula que desliza como líquido */
+#hf-bottomnav { position: fixed; isolation: isolate; }
+#hf-bottomnav .hf-gota {
+  position: absolute; z-index: -1; top: 6px; bottom: 6px; left: 0; width: 0;
+  border-radius: 20px; background: #111111;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px -6px rgba(0,0,0,.45);
+  transition: transform .45s cubic-bezier(.34,1.45,.5,1), width .45s cubic-bezier(.34,1.45,.5,1), top .22s ease, bottom .22s ease;
+  pointer-events: none;
+}
+#hf-bottomnav.hf-gota-on button.on { background: transparent; }
+#hf-bottomnav.hf-mini .hf-gota { top: 3px; bottom: 3px; }
+#hf-bottomnav button { transition: transform .18s ease, color .25s ease; }
+#hf-bottomnav button:active { transform: scale(.92); }
+#hf-subnav button { transition: transform .18s ease, background .25s ease, color .25s ease; }
+#hf-subnav button:active { transform: scale(.95); }
+
+/* lente (só em navegadores que aceitam filtro SVG no vidro, como o Chrome) */
+.hf-lente #hf-bottomnav {
+  -webkit-backdrop-filter: url(#hf-lente) blur(10px) saturate(190%);
+  backdrop-filter: url(#hf-lente) blur(10px) saturate(190%);
+}
+@media (prefers-reduced-motion: reduce) {
+  #hf-bottomnav .hf-gota { transition: none; }
+}

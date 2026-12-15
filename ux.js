@@ -7,6 +7,7 @@
    5. Aviso "Salvando… / ✓ Salvo" em toda gravação feita pelo usuário
    6. Ao abrir o app: resumo do último caixa fechado (uma vez por dia)
    7. Entrada suave das telas e ícone que anima
+   8. Vidro refinado: pílula que desliza, brilho que segue o toque, lente
    Só muda a apresentação: nenhuma gravação nova no banco.
    ===================================================================== */
 (function(){
@@ -188,6 +189,76 @@
       });
     }, { passive: true });
   });
+
+  /* ---------- 8. vidro refinado: pílula líquida, brilho do toque, lente ---------- */
+  esperarNav(function(nav){
+    var bottom = nav.bottom;
+    var gota = document.createElement('span'); gota.className = 'hf-gota';
+    bottom.insertBefore(gota, bottom.firstChild);
+    bottom.classList.add('hf-gota-on');
+    function moverGota(){
+      var b = bottom.querySelector('button.on[data-area]');
+      if (!b){ gota.style.width = '0px'; return; }
+      var rb = bottom.getBoundingClientRect(), r = b.getBoundingClientRect();
+      gota.style.width = r.width + 'px';
+      gota.style.transform = 'translateX(' + (r.left - rb.left - 1) + 'px)';
+    }
+    var antes = window.hfOnSync;
+    window.hfOnSync = function(a, i){ if (antes) antes(a, i); requestAnimationFrame(moverGota); };
+    window.addEventListener('resize', moverGota);
+    bottom.addEventListener('transitionend', function(e){ if (e.target === bottom) moverGota(); });
+    new MutationObserver(function(){ requestAnimationFrame(moverGota); }).observe(bottom, { attributes: true, subtree: true, attributeFilter: ['class'] });
+    if (window.ResizeObserver) new ResizeObserver(function(){ moverGota(); }).observe(bottom);
+    setTimeout(moverGota, 50); setTimeout(moverGota, 800);
+  });
+
+  var VIDRO = '.viz-root .card, .viz-root .kpi, .viz-root .account-card, #app .card, .viz-root .hoje-kpis .k, .viz-root .eq-kpi, .viz-root .updated, #hf-bottomnav, #hf-atalhos, #hf-fim';
+  function luz(el, x, y){
+    var r = el.getBoundingClientRect();
+    el.style.setProperty('--gx', (x - r.left) + 'px');
+    el.style.setProperty('--gy', (y - r.top) + 'px');
+  }
+  var aceso = null, apagar = null;
+  document.addEventListener('pointerdown', function(e){
+    if (REDUZIR || !e.target.closest) return;
+    var el = e.target.closest(VIDRO); if (!el) return;
+    luz(el, e.clientX, e.clientY);
+    el.classList.add('hf-luz');
+    clearTimeout(apagar);
+    if (aceso && aceso !== el) aceso.classList.remove('hf-luz');
+    aceso = el;
+    if (e.pointerType !== 'mouse') apagar = setTimeout(function(){ el.classList.remove('hf-luz'); }, 550);
+  }, { passive: true });
+  var rafLuz = 0, ultimo = null;
+  document.addEventListener('pointermove', function(e){
+    if (REDUZIR || e.pointerType !== 'mouse' || !e.target.closest) return;
+    ultimo = e;
+    if (rafLuz) return;
+    rafLuz = requestAnimationFrame(function(){
+      rafLuz = 0;
+      var el = ultimo.target.closest && ultimo.target.closest(VIDRO);
+      if (aceso && aceso !== el) aceso.classList.remove('hf-luz');
+      if (!el){ aceso = null; return; }
+      luz(el, ultimo.clientX, ultimo.clientY);
+      el.classList.add('hf-luz'); aceso = el;
+    });
+  }, { passive: true });
+
+  /* lente: só no Chrome/Edge de computador e Android (o Safari não aceita filtro SVG no vidro) */
+  (function(){
+    var ua = navigator.userAgent;
+    var chromium = /Chrome\//.test(ua) && !/Edg\/|OPR\//.test(ua) ? true : /Edg\//.test(ua);
+    var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!chromium || ios) return;
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.style.position = 'absolute';
+    svg.innerHTML = '<filter id="hf-lente" x="0" y="0" width="100%" height="100%">' +
+      '<feTurbulence type="fractalNoise" baseFrequency="0.008 0.02" numOctaves="1" seed="7" result="r"/>' +
+      '<feGaussianBlur in="r" stdDeviation="2" result="rb"/>' +
+      '<feDisplacementMap in="SourceGraphic" in2="rb" scale="18" xChannelSelector="R" yChannelSelector="G"/></filter>';
+    document.body.appendChild(svg);
+    document.documentElement.classList.add('hf-lente');
+  })();
 
   /* ---------- 5. Salvando… / ✓ Salvo ---------- */
   var ultimoToque = { t: 0, btn: null };
