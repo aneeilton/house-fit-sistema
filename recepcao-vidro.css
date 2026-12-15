@@ -1,0 +1,93 @@
+/* ==================================================================
+   Recepção — mesmo visual de vidro do Gestão House (branco, preto e laranja).
+   Só aparência: carregado depois do estilo da página. Para voltar ao visual
+   anterior, basta tirar a linha <link ... recepcao-vidro.css> do recepcao.html.
+   ================================================================== */
+:root, :root:where(*) {
+  color-scheme: light;
+  --page:#F4F4F2; --surface:#ffffff; --text:#111111; --text2:rgba(17,17,17,.68); --muted:rgba(17,17,17,.5);
+  --grid:rgba(0,0,0,.08); --border:rgba(0,0,0,.1);
+  --accent:#FF6E01; --accent-ink:#B84A00; --good:#0E9F6E; --warn:#B5790A; --bad:#D03B3B;
+  --shadow:0 12px 32px -16px rgba(0,0,0,.28), 0 1px 2px rgba(0,0,0,.05);
+  --pt-sf:-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ color-scheme: light; --page:#F4F4F2; --surface:#fff; --text:#111; --text2:rgba(17,17,17,.68); --muted:rgba(17,17,17,.5);
+    --grid:rgba(0,0,0,.08); --border:rgba(0,0,0,.1); --accent:#FF6E01; --accent-ink:#B84A00; --good:#0E9F6E; --warn:#B5790A; --bad:#D03B3B; }
+  .aviso{background:rgba(255,194,77,.18);color:#7A4A00}
+}
+html{background:#F4F4F2}
+body{background:transparent;font-family:var(--pt-sf)}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(circle at 96% 6%,   #FF6E01 0 140px, transparent 141px),
+    radial-gradient(circle at -6% 52%,  #111111 0 95px,  transparent 96px),
+    radial-gradient(circle at 92% 72%,  #FF9A4D 0 70px,  transparent 71px),
+    radial-gradient(circle at 10% 104%, #FF6E01 0 120px, transparent 121px),
+    #F4F4F2;
+}
+@media (min-width:900px){
+  body::before{ background:
+    radial-gradient(circle at 98% 4%,  #FF6E01 0 200px, transparent 201px),
+    radial-gradient(circle at 2% 58%,  #111111 0 130px, transparent 131px),
+    radial-gradient(circle at 70% 98%, #FF9A4D 0 110px, transparent 111px),
+    #F4F4F2; }
+}
+
+/* vidro: translúcido, desfoca o fundo, reflexo diagonal, borda iluminada e brilho do toque */
+.card, .login-card, .maintabs, .seg, .hdr-vidro {
+  --gx:50%; --gy:-40%; --ga:0;
+  background-color:rgba(255,255,255,.70);
+  background-image:
+    radial-gradient(240px circle at var(--gx) var(--gy), rgba(255,255,255,calc(.55 * var(--ga))), transparent 70%),
+    linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 38%, rgba(255,255,255,0) 60%, rgba(255,255,255,.18) 100%);
+  -webkit-backdrop-filter:blur(30px) saturate(180%); backdrop-filter:blur(30px) saturate(180%);
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.95), inset 1px 0 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(0,0,0,.05),
+    0 14px 34px -16px rgba(0,0,0,.30), 0 1px 2px rgba(0,0,0,.05);
+  transition: --ga .35s ease;
+}
+@property --ga { syntax:'<number>'; inherits:false; initial-value:0; }
+.hf-luz{ --ga:1 !important; }
+.card{border-radius:22px;padding:18px 20px}
+.login-card{border-radius:22px}
+#tela-login{background:transparent}
+#tela-login::before{content:"";position:absolute;inset:0;z-index:-1;background:
+  radial-gradient(circle at 92% 10%, #FF6E01 0 130px, transparent 131px),
+  radial-gradient(circle at 6% 88%, #111111 0 90px, transparent 91px), #F4F4F2}
+.card h3{font-size:15.5px;font-weight:700}
+
+/* abas e segmentos: selecionado em preto, como no Gestão House */
+.maintabs{border-radius:99px;padding:4px;gap:4px;position:sticky;top:8px;z-index:5}
+.mtab{border-radius:99px;font-weight:600;font-size:13px;color:#4A4A4A;transition:transform .18s ease, background .25s ease, color .25s ease}
+.mtab.active{background:#111111;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px -6px rgba(0,0,0,.45)}
+.mtab:active, .segbtn:active{transform:scale(.95)}
+.seg{border-radius:99px;padding:4px}
+.segbtn{border-radius:99px;font-weight:600;color:#4A4A4A;transition:transform .18s ease, background .25s ease, color .25s ease}
+.segbtn.active{background:#111111;color:#fff}
+
+/* botões */
+.btn, .login-card button{background:#111111;color:#fff;border-radius:14px;text-transform:none;letter-spacing:0;font-weight:700;font-size:14px;
+  box-shadow:0 1px 2px rgba(0,0,0,.2), 0 6px 14px -8px rgba(0,0,0,.45);transition:transform .18s ease}
+.btn:active, .login-card button:active{transform:scale(.97)}
+.btn-ghost, .btn-outline, .mini{background:rgba(255,255,255,.75);border-color:rgba(0,0,0,.08);border-radius:99px}
+.mini.wa{background:#25D366;color:#fff}
+
+/* blocos internos: vidro mais claro, sem desfoque próprio (o cartão já desfoca) */
+.subcard, .subform, .dia-bloco, .fc-resumo{background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.8);border-radius:14px}
+.tag{background:rgba(255,255,255,.7)}
+
+/* campos */
+.inp, .subform input[type=text], .subform input[type=date], .subform input[type=time], .subform input[type=tel], .subform select,
+.mesbar select, .search, .login-card input, .mini-sel{background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:12px}
+.inp:focus, .subform input:focus, .subform select:focus, .search:focus, .login-card input:focus, .mesbar select:focus{
+  outline:none;border-color:rgba(255,110,1,.6);box-shadow:0 0 0 3px rgba(255,110,1,.15)}
+
+/* calendário do fechamento */
+.fc-dia.hoje{box-shadow:inset 0 0 0 2px #FF6E01}
+.fc-bola.hoje{box-shadow:inset 0 0 0 2px #FF6E01}
+.fc-dia.sel{outline:2px solid #111}
+
+@media (prefers-reduced-motion: reduce){ .mtab, .segbtn, .btn{transition:none} }

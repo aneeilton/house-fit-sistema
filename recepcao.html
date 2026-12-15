@@ -173,6 +173,7 @@
     #card-validade > .card:first-child{grid-column:1 / -1}
   }
 </style>
+<link rel="stylesheet" href="recepcao-vidro.css">
 </head><body>
 
 <div id="tela-login">
@@ -1329,6 +1330,28 @@ document.getElementById('btn-sair').addEventListener('click', async function(){
     var s = await sb.auth.getSession();
     if (s.data && s.data.session) bootApp(); else mostrarLogin('');
   }catch(e){ mostrarLogin(''); }
+})();
+</script>
+<script>
+/* brilho do vidro que segue o toque (celular) ou o mouse (computador) */
+(function(){
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var SEL = '.card, .login-card, .maintabs, .seg', aceso = null, apagar = null, raf = 0, ult = null;
+  function luz(el, x, y){ var r = el.getBoundingClientRect(); el.style.setProperty('--gx', (x - r.left) + 'px'); el.style.setProperty('--gy', (y - r.top) + 'px'); }
+  document.addEventListener('pointerdown', function(e){
+    var el = e.target.closest && e.target.closest(SEL); if (!el) return;
+    luz(el, e.clientX, e.clientY); el.classList.add('hf-luz');
+    if (aceso && aceso !== el) aceso.classList.remove('hf-luz'); aceso = el;
+    clearTimeout(apagar); if (e.pointerType !== 'mouse') apagar = setTimeout(function(){ el.classList.remove('hf-luz'); }, 550);
+  }, { passive: true });
+  document.addEventListener('pointermove', function(e){
+    if (e.pointerType !== 'mouse') return; ult = e; if (raf) return;
+    raf = requestAnimationFrame(function(){ raf = 0;
+      var el = ult.target.closest && ult.target.closest(SEL);
+      if (aceso && aceso !== el) aceso.classList.remove('hf-luz');
+      if (!el){ aceso = null; return; }
+      luz(el, ult.clientX, ult.clientY); el.classList.add('hf-luz'); aceso = el; });
+  }, { passive: true });
 })();
 </script>
 </body></html>
