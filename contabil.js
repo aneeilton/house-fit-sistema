@@ -90,7 +90,7 @@ window.initContabil = async function initContabil(){
       if (j.s1 && j.e2){ var a = toM(j.e1), s = toM(j.s1), r = toM(j.e2), b = toM(j.s2); if (!(a < s && s < r && r < b)) gp('ba', lb, 'as 4 batidas estão fora de ordem (entrada, saída almoço, retorno, saída).'); }
       if (est){ if (w > 360) gp('ba', lb, fH(w) + ' de estágio. O máximo é 6h por dia (Lei 11.788, art. 10).'); }
       else if (w > 600) gp('ba', lb, fH(w) + ' de trabalho. O máximo é 10h por dia, já com hora extra (CLT art. 59).');
-      else if (w > (L === 42 ? 504 : 480)) gp('wa', lb, fH(w) + ' passa de ' + (L === 42 ? '8h24' : '8h') + ': só vale com acordo de compensação de horas por escrito.');
+      else if (w > (L === 42 ? 504 : 480) && !(f.dados && f.dados.acordo_comp)) gp('wa', lb, fH(w) + ' passa de ' + (L === 42 ? '8h24' : '8h') + ': só vale com acordo de compensação de horas por escrito.');
       if (!est){
         if (w > 360){ if (al < 60) gp('ba', lb, (al ? 'almoço de ' + al + ' min' : 'sem almoço') + '. Acima de 6h o mínimo é 1h (CLT art. 71).'); else if (al > 120) gp('wa', lb, 'almoço acima de 2h só com acordo escrito (CLT art. 71).'); }
         else if (w > 240 && al < 15) gp('ba', lb, 'de 4h a 6h de trabalho precisa de 15 min de intervalo (CLT art. 71, §1º).');
@@ -400,7 +400,7 @@ window.initContabil = async function initContabil(){
         + '<label style="font-size:12px;color:var(--muted)">CPF<input class="mod-campo" id="ct-cpf" inputmode="numeric" value="' + esc(f.cpf || '') + '"></label>'
         + '<label style="font-size:12px;color:var(--muted)">PIS/NIS<input class="mod-campo" id="ct-pis" inputmode="numeric" value="' + esc(f.pis || '') + '"></label>'
         + '<label style="font-size:12px;color:var(--muted)">Últimas férias até<input class="mod-campo" type="date" id="ct-fer" value="' + esc(dd.ferias_ate || '') + '"></label></div>';
-      if (dd.jornada_desde && Array.isArray(dd.jornada_ant)) h += '<div class="mod-aviso" style="margin:4px 0 8px">Esta jornada vale desde ' + fd(pd(dd.jornada_desde)) + '. Antes disso o ponto usa a jornada antiga (' + fH(dd.jornada_ant.reduce(function(a,j){ return a + work(j); }, 0)) + ' por semana).</div>';
+      if (dd.jornada_desde && Array.isArray(dd.jornada_ant)) h += '<div class="mod-aviso" style="margin:4px 0 8px">' + (dd.jornada_fonte ? 'Horários do ' + esc(dd.jornada_fonte) + (dd.acordo_comp ? ', com acordo de compensação (CLT art. 59, §6º)' : '') + '. ' : '') + 'Esta jornada vale desde ' + fd(pd(dd.jornada_desde)) + '. Antes disso o ponto usa a jornada antiga (' + fH(dd.jornada_ant.reduce(function(a,j){ return a + work(j); }, 0)) + ' por semana).</div>';
       h += '<div class="cardsub" style="margin:4px 0 8px">Jornada: as 4 batidas de cada dia (entrada, saída para o almoço, volta do almoço, saída). Deixe o dia vazio na folga.</div>';
       h += '<div class="ct-jg"><span></span><span class="h">Entrada</span><span class="h">Saída almoço</span><span class="h">Volta almoço</span><span class="h">Saída</span><span class="h hw"></span>';
       for (var i = 0; i < 7; i++){
