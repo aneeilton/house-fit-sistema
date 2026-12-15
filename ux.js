@@ -5,7 +5,7 @@
    3. Deslizar para o lado troca de tela dentro da área
    4. Barra de baixo encolhe ao rolar para baixo
    5. Aviso "Salvando… / ✓ Salvo" em toda gravação feita pelo usuário
-   6. Caixa do dia completo: resumo ao terminar planos + suplementos
+   6. Ao abrir o app: resumo do último caixa fechado (uma vez por dia)
    7. Entrada suave das telas e ícone que anima
    Só muda a apresentação: nenhuma gravação nova no banco.
    ===================================================================== */
@@ -233,7 +233,6 @@
         if (erro || (res && res.error)) mostrar('Não salvou. Confira a internet', 'erro', 3500);
         else if (!pendentes){
           mostrar(metodo === 'DELETE' ? '✓ Excluído' : '✓ Salvo', 'ok', 1600);
-          if (tabela === 'planos' || tabela === 'suplementos') setTimeout(caixaCompleto, 500);
         }
       }
       return thenOrig.call(this, function(res){ fim(res); return ok ? ok(res) : res; },
@@ -243,30 +242,56 @@
   }
   var tent = 0, lig = setInterval(function(){ if (ligarSalvo() || ++tent > 150) clearInterval(lig); }, 200);
 
-  /* ---------- 6. caixa do dia completo ---------- */
-  var avisados = {};
+  /* ---------- 6. último caixa completo, ao abrir o app ----------
+     Mostra uma vez por aparelho o último dia (até 4 dias atrás) com planos
+     e suplementos lançados. Só lê o que o app já carregou; não grava nada. */
   function brl(v){ return 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function nD(v){ return Number(v) || 0; }
-  function caixaCompleto(){
-    var L = window.LANCAMENTOS; if (!L || !L.planos || !L.suplementos) return;
-    var d = new Date(), hoje = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    if (avisados[hoje]) return;
-    var pl = L.planos.filter(function(e){ return e.data === hoje; });
-    var su = L.suplementos.filter(function(e){ return e.data === hoje; })[0];
-    if (!pl.length || !su) return;
-    avisados[hoje] = true;
-    var tPl = pl.reduce(function(s, e){ return s + nD(e.dinheiro) + nD(e.credito) + nD(e.debito) + nD(e.pixC6) + nD(e.entradaTotalPass) + nD(e.entradaNextfitPay) - nD(e.estornos); }, 0);
+  function iso(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  function nomeDia(dia){
+    var h = new Date(); h.setHours(0, 0, 0, 0);
+    var d = new Date(dia + 'T00:00:00'), dif = Math.round((h - d) / 86400000);
+    var dm = dia.slice(8, 10) + '/' + dia.slice(5, 7);
+    return dif === 0 ? 'de hoje' : dif === 1 ? 'de ontem (' + dm + ')' : 'de ' + DIAS[d.getDay()] + ' (' + dm + ')';
+  }
+  function ultimoCaixa(L){
+    for (var k = 0; k <= 4; k++){
+      var d = new Date(); d.setDate(d.getDate() - k);
+      var dia = iso(d);
+      var pl = L.planos.filter(function(e){ return e.data === dia; });
+      var su = L.suplementos.filter(function(e){ return e.data === dia; })[0];
+      if (pl.length && su) return { dia: dia, pl: pl, su: su };
+    }
+    return null;
+  }
+  function mostrarCaixa(c0){
+    var tPl = c0.pl.reduce(function(s, e){ return s + nD(e.dinheiro) + nD(e.credito) + nD(e.debito) + nD(e.pixC6) + nD(e.entradaTotalPass) + nD(e.entradaNextfitPay) - nD(e.estornos); }, 0);
+    var su = c0.su;
     var tSu = nD(su.dinheiro) + nD(su.pix) + nD(su.cartao) + nD(su.crediario) + nD(su.recebParcDinheiro) + nD(su.recebParcPix);
     var ant = document.getElementById('hf-fim'); if (ant) ant.remove();
     var c = document.createElement('div'); c.id = 'hf-fim'; c.setAttribute('role', 'status');
-    c.innerHTML = '<div class="t">✓ Caixa de hoje lançado</div>' +
-      '<div class="l"><span>Planos (' + pl.length + (pl.length === 1 ? ' período' : ' períodos') + ')</span><b>' + brl(tPl) + '</b></div>' +
+    c.innerHTML = '<div class="t">✓ Caixa ' + nomeDia(c0.dia) + ' fechado</div>' +
+      '<div class="l"><span>Planos (' + c0.pl.length + (c0.pl.length === 1 ? ' período' : ' períodos') + ')</span><b>' + brl(tPl) + '</b></div>' +
       '<div class="l"><span>Suplementos</span><b>' + brl(tSu) + '</b></div>' +
       '<div class="l" style="border:0"><span><b>Total do dia</b></span><b>' + brl(tPl + tSu) + '</b></div>' +
-      '<div class="s">Se faltar algum período, ainda dá para lançar normalmente.</div>' +
       '<button type="button">Ok</button>';
     c.querySelector('button').addEventListener('click', function(){ c.remove(); });
     document.body.appendChild(c);
-    setTimeout(function(){ if (c.parentNode) c.remove(); }, 12000);
+    setTimeout(function(){ if (c.parentNode) c.remove(); }, 15000);
   }
+  var CHAVE = 'hf-caixa-visto', esperas = 0;
+  var vigia = setInterval(function(){
+    if (++esperas > 120){ clearInterval(vigia); return; }
+    var login = document.getElementById('tela-login');
+    if (login && getComputedStyle(login).display !== 'none') return;
+    if (!window.hfFinPronto) return;
+    var L = window.LANCAMENTOS; if (!L || !L.planos || !L.suplementos) return;
+    clearInterval(vigia);
+    var c0 = ultimoCaixa(L); if (!c0) return;
+    var visto = null; try { visto = localStorage.getItem(CHAVE); } catch(e){}
+    if (visto === c0.dia) return;
+    try { localStorage.setItem(CHAVE, c0.dia); } catch(e){}
+    setTimeout(function(){ mostrarCaixa(c0); }, 900);
+  }, 1000);
 })();

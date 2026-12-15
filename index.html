@@ -5124,6 +5124,7 @@ window.initMenu = function initMenu(){
     mostrarApp();
     try{
       await window.initFinanceiro();
+      window.hfFinPronto = true;
       if (window.initPlanejadoCP) await window.initPlanejadoCP();
       await window.initSaldoOnline();
       if (window.renderDiaria) window.renderDiaria();
