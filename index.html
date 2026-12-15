@@ -6844,6 +6844,7 @@ window.initPreventivo = async function initPreventivo(){
         b.classList.toggle('on', b.getAttribute('data-area') === areaId && (parseInt(b.getAttribute('data-i'),10) || 0) === idx);
       });
       renderSubnav(AREAS.filter(function(a){ return a.id === areaId; })[0], idx);
+      if (window.hfOnSync) { try { window.hfOnSync(areaId, idx); } catch(e){} }
     }
 
     /* mantém a casca em sincronia quando a troca vem de outro lugar
@@ -6861,6 +6862,7 @@ window.initPreventivo = async function initPreventivo(){
       var m = viewToArea[activeView()] || viewToArea['inicio'];
       if (m) sync(m.area.id, m.idx);
     }
+    window.hfNav = { go: go, AREAS: AREAS, activeView: activeView, viewToArea: viewToArea, bottom: bottom, subnav: subnav };
     initSync();
     [700, 2200].forEach(function(ms){ setTimeout(initSync, ms); });
 
@@ -6869,4 +6871,6 @@ window.initPreventivo = async function initPreventivo(){
   }
 })();
 
-</script></body></html>
+</script>
+<script src="ux.js"></script>
+</body></html>
