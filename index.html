@@ -384,6 +384,9 @@
   .viz-root .pl-linha input.pl-nome-in { flex: 1 1 150px; min-width: 0; }
   .viz-root .pl-linha input.pl-val, .viz-root .pl-add input.pl-val { flex: 0 0 120px; width: 120px; text-align: right; font-variant-numeric: tabular-nums; }
   .viz-root .pl-nota { flex: 1 1 100%; font-size: 11.5px; }
+  #tabela-contaspagar tr.cp-nao-houve td { color: var(--muted, #6b7280); }
+  #tabela-contaspagar tr.cp-nao-houve td:first-child { text-decoration: line-through; }
+  #tabela-contaspagar .cp-nh-tag { display:inline-block; margin-left:6px; font-size:11px; padding:1px 6px; border-radius:999px; background:#f1f5f9; color:#64748b; text-decoration:none; }
   .viz-root .pl-dia-wrap { display:inline-flex; align-items:center; gap:4px; font-size:12px; color: var(--muted, #6b7280); }
   .viz-root input.pl-dia { width: 46px !important; flex: 0 0 46px; text-align:center; color: var(--ink, #111827); font-weight:600; padding-left:4px; padding-right:4px; font-variant-numeric: tabular-nums; }
   .viz-root .pl-add { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-top: 10px; margin-top: 4px; border-top: 1px dashed var(--grid); }
@@ -1116,7 +1119,7 @@ window.atualizarResumoFinanceiro = async function(){
       contasPagarPorMes[ymX] = cpX.grupos.map(function(gr){
         return {
           nome: gr.nome, planejado: gr.planejado, realizado: gr.realizado,
-          itens: (gr.itens||[]).map(function(it){ return { nome: it.nome, planejado: it.planejado, realizado: it.realizado }; })
+          itens: (gr.itens||[]).map(function(it){ return it.naoHouve ? { nome: it.nome, planejado: 0, realizado: it.realizado, nao_houve: true } : { nome: it.nome, planejado: it.planejado, realizado: it.realizado }; })
         };
       });
     });
@@ -1252,7 +1255,8 @@ function cpTodosNomes(ym){
   return lista;
 }
 
-function buildContasPagar(ym){
+function buildContasPagar(ym, semDispensa){
+  var stCP = semDispensa ? {} : (((window.statusContasPagarPorMes || {})[ym]) || {});
   var base = EXTERNAL.contas_pagar;
   var despesasMes = LANCAMENTOS.despesas.filter(function(e){ return e.data && e.data.slice(0,7)===ym; });
   var gruposConhecidos = {};
@@ -1276,7 +1280,13 @@ function buildContasPagar(ym){
     var planejadoItens = efetivos.reduce(function(a, e){ return a + e.planejado; }, 0);
     var resto = cpPlanejadoEfetivo(ym, g.nome, '', cpRestoBase(g));
     var realizado = itens.reduce(function(a,it){ return a + (it.realizado||0); }, 0);
-    return { nome: g.nome, planejado: cpRound2(planejadoItens + resto), realizado: realizado, itens: itens };
+    // "Não houve" neste mês: a conta não acontece, então o valor previsto sai do total só deste mês
+    var dispensa = 0;
+    itens.forEach(function(it){
+      var s = stCP[it.nome];
+      if (s && s.status === 'nao_houve' && !it.realizado){ it.naoHouve = true; dispensa += (it.planejado || 0); }
+    });
+    return { nome: g.nome, planejado: cpRound2(planejadoItens + resto - dispensa), realizado: realizado, itens: itens };
   });
   extrasOrdem.forEach(function(nome){
     var itens = buildGrupoItensTop([], despesasPorGrupo[nome]);
@@ -1374,7 +1384,7 @@ window.renderPlanejadoCP = function(){
   if (!box) return;
   var ym = window.mesGlobal || todayISOTop().slice(0,7);
   var base = EXTERNAL.contas_pagar;
-  var totalMes = buildContasPagar(ym).total.planejado;
+  var totalMes = buildContasPagar(ym, true).total.planejado;
   var h = '<div class="mod-bar"><span id="msg-planejado" class="mod-msg"></span></div>';
   h += '<div class="card"><h3>Editar itens e valores — Contas a pagar</h3>';
   h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes, valores e o <b>dia de vencimento</b> e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam.</div>';
@@ -2031,7 +2041,7 @@ window.vencimentosProximos = function(){
     if (dia == null) return;
     var item = itensPorNome[nome];
     var st = stMes[nome] && stMes[nome].status;
-    if (st === 'pago' || st === 'agendado') return;  // marcada como resolvida neste mês
+    if (st === 'pago' || st === 'agendado' || st === 'nao_houve') return;  // resolvida (ou dispensada) neste mês
     if (item && item.realizado > 0) return;          // já lançada como despesa neste mês
     var y = hojeDate.getFullYear(), m = hojeDate.getMonth();
     var diasNoMes = new Date(y, m+1, 0).getDate();
@@ -2060,6 +2070,19 @@ window.carregarStatusContasPagar = async function(ym){
     window.statusContasPagarPorMes[ym] = map;
     return map;
   } catch(e){ return window.statusContasPagarPorMes[ym] || {}; }
+};
+
+// todas as situações de uma vez (o resumo guardado dos outros meses também respeita "Não houve")
+window.carregarStatusContasPagarTodos = async function(){
+  if (!window.sb) return;
+  try {
+    var r = await window.sb.from('contas_pagar_status').select('*');
+    if (r.error) return;
+    (r.data || []).forEach(function(row){
+      var m = window.statusContasPagarPorMes[row.competencia] = window.statusContasPagarPorMes[row.competencia] || {};
+      m[row.item_nome] = { status: row.status || 'aberto', pago_em: row.pago_em || '', valor_pago: row.valor_pago };
+    });
+  } catch(e){}
 };
 
 async function salvarStatusContaPagar(nome, novo, ym){
@@ -2105,8 +2128,10 @@ window.renderContasPagar = function renderContasPagar() {
       var sel = `<select class="cp-status-sel" data-item="${nomeEsc}" data-st="${st}"${selAttrs}>`
         + `<option value="aberto"${st==='aberto'?' selected':''}>Em aberto</option>`
         + `<option value="agendado"${st==='agendado'?' selected':''}>Agendado</option>`
-        + `<option value="pago"${st==='pago'?' selected':''}>Pago</option></select>`;
-      rows += `<tr class="item-row"><td>${it.nome}</td><td class="num">${it.planejado != null ? fmtBRL(it.planejado) : '—'}</td><td class="num">${it.realizado != null ? fmtBRL(it.realizado) : '—'}</td><td class="num"><input type="number" min="1" max="31" class="venc-dia-input" data-item="${nomeEsc}" value="${diaSalvo != null ? diaSalvo : ''}" placeholder="dia" style="width:52px;text-align:center;padding:4px;border:1px solid var(--border);border-radius:6px"></td><td>${sel}</td></tr>`;
+        + `<option value="pago"${st==='pago'?' selected':''}>Pago</option>`
+        + `<option value="nao_houve"${st==='nao_houve'?' selected':''}>Não houve</option></select>`;
+      var nh = it.naoHouve;
+      rows += `<tr class="item-row${nh ? ' cp-nao-houve' : ''}"><td>${it.nome}${nh ? ' <small class="cp-nh-tag">não houve neste mês</small>' : ''}</td><td class="num">${it.planejado != null ? (nh ? '<s>' + fmtBRL(it.planejado) + '</s>' : fmtBRL(it.planejado)) : '—'}</td><td class="num">${it.realizado != null ? fmtBRL(it.realizado) : '—'}</td><td class="num"><input type="number" min="1" max="31" class="venc-dia-input" data-item="${nomeEsc}" value="${diaSalvo != null ? diaSalvo : ''}" placeholder="dia" style="width:52px;text-align:center;padding:4px;border:1px solid var(--border);border-radius:6px"></td><td>${sel}</td></tr>`;
     });
   });
   rows += `<tr><td>TOTAL</td><td class="num">${fmtBRL(cp.total.planejado)}</td><td class="num">${fmtBRL(cp.total.realizado)}</td><td></td><td></td></tr>`;
@@ -2138,7 +2163,9 @@ window.renderContasPagar = function renderContasPagar() {
         var ym = window.mesGlobal || todayISOTop().slice(0,7);
         el.setAttribute('data-st', novo);
         await salvarStatusContaPagar(nome, novo, ym);
+        window.renderContasPagar();
         if (window.repaintInicio) window.repaintInicio();
+        if (window.atualizarResumoFinanceiro) window.atualizarResumoFinanceiro();
         return;
       }
     });
@@ -5080,6 +5107,7 @@ window.initMenu = function initMenu(){
         window.vencimentosPorItem = mapVenc;
         var ymAtualCp = window.mesGlobal || todayISOTop().slice(0,7);
         var ymRealCp = todayISOTop().slice(0,7);
+        if (window.carregarStatusContasPagarTodos) await window.carregarStatusContasPagarTodos();
         if (window.carregarStatusContasPagar){
           await window.carregarStatusContasPagar(ymAtualCp);
           if (ymRealCp !== ymAtualCp) await window.carregarStatusContasPagar(ymRealCp);
