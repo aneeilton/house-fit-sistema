@@ -24,7 +24,7 @@ window.initContabil = async function initContabil(){
   var DOWL = ['segunda','terça','quarta','quinta','sexta','sábado','domingo'];
   var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   var OC = { falta:'Falta', atestado:'Atestado', atraso:'Atraso', saida:'Saída antes', extra:'Hora extra', folga:'Folga combinada', feriado:'Trabalhou no feriado' };
-  var VINC = { clt:'CLT', estagio:'Estágio' };
+  var VINC = { clt:'CLT', estagio:'Estágio', pj:'PJ', autonomo:'Autônomo', parceiro:'Parceiro' };
 
   var S = { col:[], fun:{}, oc:[], obr:{}, cfg:{}, ger:null, escM:null, aba:'resumo', sel:null, ym: window.mesGlobal || hojeISO().slice(0,7), conf:{}, painelNome:'' };
 
@@ -256,6 +256,7 @@ window.initContabil = async function initContabil(){
       { k:'ponto', t:'Ponto do mês revisado', ok: feito('ponto:'+ym), aba:'ponto' },
       { k:'notas', t:'Notas batem com as vendas', ok: V.lancs > 0 && V.lv !== 'ba', aba:'vendas' },
       { k:'despesas', t:'Despesas do mês lançadas', ok: D.qtd > 0, aba:'fechamento' },
+      { k:'docs', t:'Recibos e espelhos de ponto gerados', ok: feito('docs:'+ym), aba:'fechamento' },
       { k:'obrig', t:'Obrigações em dia', ok: !A.some(function(x){ return !feito(x.k) && x.d < hoje && x.k.indexOf('fech:') !== 0; }), aba:'obrigacoes' }
     ];
   }
@@ -351,6 +352,7 @@ window.initContabil = async function initContabil(){
     + '#mod-contabil .ct-jg{display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr)) 92px;gap:6px;align-items:center;font-size:13px}#mod-contabil .ct-jg input{padding:7px 4px;font-size:14px;text-align:center}#mod-contabil .ct-jg .h{font-size:11px;color:var(--muted);text-align:center}#mod-contabil .ct-jg .w{font-size:11.5px;color:var(--muted);line-height:1.25}'
     + '#mod-contabil .ct-conf{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}#mod-contabil .ct-conf .eq{align-self:center;font-size:22px;font-weight:700;text-align:center}#mod-contabil .ct-conf .mod-item{font-size:13.5px}'
     + '#mod-contabil .ct-esp{width:100%;border-collapse:collapse;font-size:12.5px}#mod-contabil .ct-esp td,#mod-contabil .ct-esp th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}#mod-contabil .ct-esp tr.off td{color:var(--muted)}#mod-contabil .ct-esp th{font-size:11px;color:var(--muted);font-weight:600}'
+    + '#mod-contabil .ct-doc-linha{display:flex;align-items:center;gap:10px}#mod-contabil .ct-doc-linha .txt{flex:1;min-width:0}#mod-contabil .ct-doc-btns{display:flex;gap:6px;flex-shrink:0}#mod-contabil .ct-doc-btns button{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:6px 12px;background:#fff;font-weight:600;cursor:pointer}#mod-contabil .ct-doc-btns button:hover{border-color:var(--accent,#16a34a)}'
     + '#mod-contabil .ct-step{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}#mod-contabil .ct-step:first-child{border-top:0}#mod-contabil .ct-step b.ck{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none;background:var(--grid);color:var(--muted)}#mod-contabil .ct-step.ok b.ck{background:var(--good);color:#fff}'
     + '#mod-contabil .ct-jg input::-webkit-calendar-picker-indicator{display:none}'
     + '@media(max-width:640px){#mod-contabil .ct-jg input{font-size:13px;padding:7px 2px}#mod-contabil .ct-conf{grid-template-columns:1fr}#mod-contabil .ct-conf .eq{transform:rotate(90deg)}#mod-contabil .ct-jg{grid-template-columns:34px repeat(4,minmax(0,1fr));}#mod-contabil .ct-jg .w{grid-column:2/-1;margin:-2px 0 6px}#mod-contabil .ct-jg .hw{display:none}}'
@@ -468,6 +470,7 @@ window.initContabil = async function initContabil(){
     h += '<div class="mod-linha" style="margin-top:14px"><button class="btn-dash" data-ct-pdf="1">Gerar PDF e enviar à ' + OFFICE.curto + '</button><button class="mod-mini" data-ct-pdf="baixar" style="margin-left:6px">só baixar o PDF</button></div>';
     if (last) h += '<div class="mod-aviso">Enviado em ' + fdl(new Date(last.em)) + ' às ' + hh(new Date(last.em).getHours()*60 + new Date(last.em).getMinutes()) + '. ' + ((S.conf||{})[last.id] ? '<b style="color:var(--good)">A ' + OFFICE.curto + ' confirmou o recebimento.</b>' : 'Aguardando a ' + OFFICE.curto + ' confirmar no painel dela.') + '</div>';
     h += '</div>';
+    h += telaDocsEquipe(ym);
     h += '<div class="card" style="margin-top:12px"><h3>Painel da ' + OFFICE.curto + '</h3>';
     if (S.cfg.pontual_codigo) h += '<div class="cardsub">Conectado' + (S.painelNome ? ' como “' + esc(S.painelNome) + '”' : '') + '. A ' + OFFICE.curto + ' vê a situação contábil, os alertas e o fechamento da ' + EMPRESA + ' no painel dela. Código: ' + esc(S.cfg.pontual_codigo) + '.</div><div class="mod-linha"><button class="btn-dash" data-ct-sync="1">Atualizar o painel agora</button><button class="mod-mini" data-ct-uncode="1" style="margin-left:6px">desconectar</button></div>';
     else h += '<div class="cardsub">A ' + OFFICE.curto + ' gera um código no painel dela (ex.: PONT-AB12-CD34). Com ele, ela acompanha a ' + EMPRESA + ' junto com os outros clientes.</div><div class="mod-linha"><input class="mod-campo" id="ct-code" placeholder="PONT-0000-0000" style="max-width:200px;text-transform:uppercase"><button class="btn-dash" data-ct-code="1">Conectar</button></div>';
@@ -558,6 +561,62 @@ window.initContabil = async function initContabil(){
     var pri = ativos.filter(function(c){ return t.indexOf(' ' + norm(primeiro(c.nome)) + ' ') >= 0; });
     return pri.length === 1 ? pri[0] : null;
   }
+  /* pagamentos de folha de cada pessoa que se referem ao mês (pago do dia 11 do mês até o dia 10 do seguinte) */
+  function pagamentosRef(ym){
+    var P = {};
+    ((window.LANCAMENTOS||{}).despesas||[]).forEach(function(e){
+      if (e.categoria !== 'Folha de pessoal' || !e.data || refDaDespesa(e) !== ym) return;
+      var c = colabDaDespesa(e); if (!c) return;
+      var p = P[c.id] = P[c.id] || { valor: 0, data: '', itens: [] };
+      p.valor += n(e.valor); p.itens.push(e); if (String(e.data) > p.data) p.data = String(e.data);
+    });
+    return P;
+  }
+  function pessoasDocs(ym){
+    var P = pagamentosRef(ym);
+    return S.col.filter(function(c){
+      if (P[c.id]) return true;
+      if (c.ativo === false || /dono/i.test(c.cargo || '')) return false;
+      return !(c.demissao && c.demissao < ym + '-01');
+    }).sort(function(a,b){ return a.nome.localeCompare(b.nome); }).map(function(c){
+      var p = P[c.id] || null, e = null;
+      if (p) e = { valor: p.valor, data: p.data, categoria: 'Folha de pessoal', descricao: p.itens.length === 1 ? (p.itens[0].descricao || 'Salário') : p.itens.map(function(x){ return x.descricao || 'Pagamento'; }).join(' + ') };
+      return { c: c, pag: e, qtd: p ? p.itens.length : 0, ponto: emFolha(c) };
+    });
+  }
+  function telaDocsEquipe(ym){
+    var L = pessoasDocs(ym), mm = MES[+ym.slice(5,7)-1], pagos = L.filter(function(x){ return x.pag; }).length, gerado = S.obr['docs:' + ym];
+    var h = '<div class="card" style="margin-top:12px" id="ct-docs"><h3>Recibos e espelhos de ponto · ' + mm + '</h3>';
+    h += '<div class="cardsub">O recibo usa o pagamento lançado em Caixa → Lançar → Saídas, categoria "Folha de pessoal", com o nome da pessoa na descrição (pagamentos do dia 11 de ' + mm + ' ao dia 10 do mês seguinte). O espelho de ponto é para quem é CLT ou estágio. Imprima, colha as assinaturas e guarde.</div>';
+    if (!L.length) h += '<div class="mod-vazio">Ninguém da equipe para este mês.</div>';
+    L.forEach(function(x){
+      var c = x.c;
+      h += '<div class="mod-item ct-doc-linha"><span class="txt"><b>' + esc(c.nome) + '</b><br><span style="font-size:12.5px;color:var(--muted)">' + esc(c.cargo || '') + (VINC[c.vinculo] ? ' · ' + VINC[c.vinculo] : '') + ' · '
+        + (x.pag ? 'pago ' + brl(x.pag.valor) + ' em ' + fd(pd(x.pag.data)) + (x.qtd > 1 ? ' (' + x.qtd + ' lançamentos)' : '') : '<span style="color:var(--warn,#b45309)">pagamento de ' + mm + ' ainda não lançado</span>') + '</span></span>'
+        + '<span class="ct-doc-btns">'
+        + (x.pag ? '<button class="mod-mini" data-ct-doc="recibo" data-id="' + esc(c.id) + '">recibo</button>' : '')
+        + (x.ponto ? '<button class="mod-mini" data-ct-doc="espelho" data-id="' + esc(c.id) + '">ponto</button>' : '')
+        + '</span></div>';
+    });
+    h += '<div class="mod-linha" style="margin-top:12px"><button class="btn-dash" data-ct-docs="1"' + (L.some(function(x){ return x.pag || x.ponto; }) ? '' : ' disabled') + '>Gerar todos num PDF só</button></div>';
+    h += '<div class="cardsub" style="margin-top:6px">' + pagos + ' de ' + L.length + ' com pagamento lançado.' + (gerado ? ' Gerado em ' + fdl(new Date(gerado)) + '.' : '') + '</div>';
+    return h + '</div>';
+  }
+  async function pdfDocsEquipe(ym, so){
+    var L = pessoasDocs(ym).filter(function(x){ return !so || String(x.c.id) === String(so.id); });
+    var doc = await novoDoc(), topo = mkTopo(doc), pags = 0;
+    function nova(){ if (pags++) doc.addPage(); }
+    L.forEach(function(x){
+      if (x.pag && (!so || so.tipo === 'recibo')){
+        nova(); viaRecibo(doc, 0, '1ª via · empresa', x.c, x.pag, ym); doc.setLineDashPattern([1.5,1.5], 0); doc.setDrawColor(170,170,170); doc.line(8, 148.5, 202, 148.5); doc.setLineDashPattern([], 0);
+        doc.setFontSize(7); doc.setTextColor(150,150,150); doc.text('recorte aqui', 105, 147, { align:'center' }); viaRecibo(doc, 148.5, '2ª via · colaborador', x.c, x.pag, ym);
+      }
+      if (x.ponto && (!so || so.tipo === 'espelho')){ paginaEspelho(doc, topo, x.c, ym, pags++ > 0); }
+    });
+    if (!pags) return null;
+    var slug = so ? norm(L[0].c.nome).replace(/[^a-z0-9]+/g,'-') + '-' : 'equipe-';
+    return { blob: doc.output('blob'), nome: (so ? (so.tipo === 'recibo' ? 'recibo-' : 'espelho-') : 'recibos-e-espelhos-') + slug + ym + '.pdf' };
+  }
   async function novoDoc(){ var mod = await import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm'), J = mod.jsPDF || mod.default.jsPDF || mod.default; return new J({ unit:'mm', format:'a4' }); }
   function pegaLogo(){ try { var im = document.querySelector('.logo-chip img'); if (im && im.src.indexOf('data:image') === 0) return im.src; } catch(e){} return null; }
   function mkTopo(doc){ var W = 210, INK = [20,20,20], logo = pegaLogo();
@@ -647,7 +706,7 @@ window.initContabil = async function initContabil(){
   function atualizarW(){ var J = lerJornada(); J.forEach(function(j, i){ var el = document.getElementById('ct-w' + i); if (!el) return; var w = work(j), al = almoco(j); el.textContent = dia(j) ? fH(w) + ' de trabalho' + (al ? ' · ' + fH(al) + ' de almoço' : '') : 'folga'; }); }
 
   async function onClick(e){
-    var t = e.target.closest('[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-goto]');
+    var t = e.target.closest('[data-ct-doc],[data-ct-docs],[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-goto]');
     if (!t || !box.contains(t)) return; var D = t.dataset;
     if (D.goto){ var alvo = document.querySelector('.tab[data-view="' + D.goto + '"]'); if (alvo){ alvo.click(); window.scrollTo(0,0); } return; }
     if (D.ctAba){ S.aba = D.ctAba; if (D.ctSel) S.sel = D.ctSel; paint(); window.scrollTo(0, box.getBoundingClientRect().top + window.scrollY - 80); return; }
@@ -674,6 +733,16 @@ window.initContabil = async function initContabil(){
     }
     if (D.ctDeloc){ if (!window.confirm('Remover esta ocorrência?')) return; var r3 = await sb.from('contabil_ocorrencias').delete().eq('id', D.ctDeloc); if (r3.error){ msg('Erro ao remover.'); return; } S.oc = S.oc.filter(function(o){ return o.id !== D.ctDeloc; }); paint(); agendarPainel(); return; }
     if (D.ctCfg){ var al = ((document.getElementById('ct-aliq')||{}).value || '').replace(',','.'); var ok = await salvarCfg({ regime: (document.getElementById('ct-reg')||{}).value || 'simples', aliquota: al ? n(al) : null, cnpj: ((document.getElementById('ct-cnpj')||{}).value || '').trim() || null }); msg(ok ? 'Salvo.' : 'Erro ao salvar.'); paint(); agendarPainel(); return; }
+    if (D.ctDoc || D.ctDocs){
+      t.disabled = true; msg('Gerando o PDF…');
+      try {
+        var PD = await pdfDocsEquipe(S.ym, D.ctDoc ? { id: D.id, tipo: D.ctDoc } : null);
+        if (!PD){ msg('Nada para gerar.'); t.disabled = false; return; }
+        await entregar(PD); msg('');
+        if (D.ctDocs){ await sb.from('contabil_obrigacoes').upsert({ chave:'docs:' + S.ym, feito_em: new Date().toISOString() }); S.obr['docs:' + S.ym] = new Date().toISOString(); paint(); }
+      } catch(x){ console.error(x); msg('Não consegui gerar o PDF. Confira a internet e tente de novo.'); }
+      t.disabled = false; return;
+    }
     if (D.ctPdf){ t.disabled = true; await enviarFechamento(D.ctPdf === 'baixar'); t.disabled = false; return; }
     if (D.ctCode){ var cod = ((document.getElementById('ct-code')||{}).value || '').trim(); if (!cod) return; t.disabled = true; msg('Conferindo…');
       try { var rr = await rpc('escala_entrar', { p_codigo: cod }); t.disabled = false; if (!rr){ msg('Código não encontrado. Confira com a ' + OFFICE.curto + '.'); return; } await salvarCfg({ pontual_codigo: cod.toUpperCase() }); S.painelNome = rr.nome || ''; var ok2 = await enviarPainel(true); msg(ok2 ? 'Conectado ao painel da ' + OFFICE.curto + '.' : 'Conectado, mas o envio falhou. Tente “Atualizar o painel”.'); paint(); publicarAvisos(); }

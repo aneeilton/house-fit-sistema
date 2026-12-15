@@ -3313,7 +3313,7 @@ window.initFinanceiro = async function initFinanceiro(){
           + '<td style="text-align:left;">' + escapeHtml(e.categoria) + '</td>'
           + '<td style="text-align:left;">' + escapeHtml(e.descricao) + '</td>'
           + '<td>' + fmtBRL(e.valor) + '</td>'
-          + '<td><div class="row-actions">' + (e.categoria === 'Folha de pessoal' && (!window.contabilColabDaDespesa || window.contabilColabDaDespesa(e)) ? '<button type="button" class="link-btn doc-btn" data-recibo-despesa="' + e.id + '" title="Recibo de pagamento para assinar">recibo</button><button type="button" class="link-btn doc-btn" data-espelho-despesa="' + e.id + '" title="Espelho de ponto do mês para assinar">ponto</button>' : '') + '<button type="button" class="link-btn" data-edit-despesa="' + e.id + '">editar</button>'
+          + '<td><div class="row-actions">' + '<button type="button" class="link-btn" data-edit-despesa="' + e.id + '">editar</button>'
           + '<button type="button" class="link-btn danger" data-del-despesa="' + e.id + '">excluir</button></div></td>'
           + '</tr>';
       });
