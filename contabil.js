@@ -485,14 +485,35 @@ window.initContabil = async function initContabil(){
   }
 
   /* ---------------- PDF ---------------- */
-  function paginaEspelho(doc, topo, c, ym, novaPag){
-    var mm = MES[+ym.slice(5,7)-1], INK = [20,20,20], MU = [120,120,120];
-      var E = espelho(c, ym), f = S.fun[c.id] || {}, y; if (novaPag) doc.addPage(); y = topo('Espelho de ponto · ' + mm + ' de ' + ym.slice(0,4), c.nome + ' · ' + (c.cargo || '') + ' · ' + (VINC[c.vinculo] || '') + (f.cpf ? ' · CPF ' + f.cpf : ''));
-      doc.setFontSize(7.5); doc.setTextColor(MU[0],MU[1],MU[2]); ['Dia','Entrada','Saída alm.','Volta alm.','Saída','Horas','Ocorrência'].forEach(function(t, i){ doc.text(t, [14,36,54,74,94,112,128][i], y); }); doc.setTextColor(INK[0],INK[1],INK[2]); y += 4;
-      E.rows.forEach(function(r){ var j = r.j; doc.setFontSize(8); if (r.off) doc.setTextColor(150,150,150); doc.text(fd(r.d) + ' ' + DOW[wd(r.d)], 14, y); if (j){ doc.text(j.e1, 36, y); doc.text(j.s1 || '', 54, y); doc.text(j.e2 || '', 74, y); doc.text(j.s2, 94, y); } if (r.trab > 0) doc.text(fH(r.trab), 112, y); doc.text(doc.splitTextToSize(r.lab || '', 68)[0] || '', 128, y); doc.setTextColor(INK[0],INK[1],INK[2]); doc.setDrawColor(238,238,238); doc.line(14, y+1.4, 196, y+1.4); y += 6.6; });
-      y += 3; doc.setFontSize(9); doc.text('Previstas ' + fH(E.t.prev) + ' · Trabalhadas ' + fH(E.t.trab) + ' · Extras ' + fH(E.t.extra) + ' · Faltas ' + E.t.faltas + ' · Atestados ' + E.t.atest + ' · Atrasos ' + fH(E.t.atraso), 14, y);
-      y = Math.max(y + 18, 272); doc.setDrawColor(80,80,80); doc.line(14, y, 94, y); doc.line(116, y, 196, y); doc.setFontSize(8); doc.text(c.nome, 14, y+4); doc.text(EMPRESA + ' (empregador)', 116, y+4);
-      doc.setFontSize(7); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('Ponto por exceção, conforme acordo individual (CLT art. 74, §4º).', 14, 290); doc.setTextColor(INK[0],INK[1],INK[2]);
+  /* espelho em meia folha: 2 colaboradores por A4 (slot 0 = metade de cima, 1 = de baixo) */
+  function meiaEspelho(doc, c, ym, slot){
+    var mm = MES[+ym.slice(5,7)-1], INK = [20,20,20], MU = [120,120,120], OR = [255,110,0], y0 = slot ? 148.5 : 0;
+    var E = espelho(c, ym), f = S.fun[c.id] || {}, X = [12,32,47,62,77,92,106], y;
+    if (slot){ doc.setLineDashPattern([1.5,1.5], 0); doc.setDrawColor(170,170,170); doc.line(6, 148.5, 204, 148.5); doc.setLineDashPattern([], 0); doc.setFontSize(6); doc.setTextColor(160,160,160); doc.text('recorte aqui', 105, 147.3, { align:'center' }); }
+    doc.setFillColor(OR[0],OR[1],OR[2]); doc.rect(12, y0+5, 2, 10, 'F');
+    doc.setTextColor(INK[0],INK[1],INK[2]); doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.text('Espelho de ponto · ' + mm + ' de ' + ym.slice(0,4), 17, y0+9.5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(MU[0],MU[1],MU[2]);
+    doc.text(c.nome + ' · ' + (c.cargo || '') + ' · ' + (VINC[c.vinculo] || '') + (f.cpf ? ' · CPF ' + f.cpf : ''), 17, y0+14);
+    doc.text(EMPRESA + (S.cfg.cnpj ? ' · CNPJ ' + S.cfg.cnpj : ''), 198, y0+9.5, { align:'right' });
+    y = y0 + 21; doc.setFontSize(6.3); ['Dia','Entrada','Saída alm.','Volta alm.','Saída','Horas','Ocorrência'].forEach(function(t, i){ doc.text(t, X[i], y); });
+    y += 1.2; doc.setDrawColor(200,200,200); doc.line(12, y, 198, y); y += 2.9;
+    E.rows.forEach(function(r, n){ var j = r.j;
+      if (n % 2){ doc.setFillColor(246,245,243); doc.rect(12, y-2.45, 186, 3.3, 'F'); }
+      doc.setFontSize(6.8); if (r.off) doc.setTextColor(150,150,150); else doc.setTextColor(INK[0],INK[1],INK[2]);
+      doc.text(fd(r.d) + ' ' + DOW[wd(r.d)], X[0], y);
+      if (j){ doc.text(j.e1, X[1], y); doc.text(j.s1 || '', X[2], y); doc.text(j.e2 || '', X[3], y); doc.text(j.s2, X[4], y); }
+      if (r.trab > 0) doc.text(fH(r.trab), X[5], y);
+      doc.text(doc.splitTextToSize(r.lab || '', 90)[0] || '', X[6], y); y += 3.3; });
+    y += 1.6; doc.setTextColor(INK[0],INK[1],INK[2]); doc.setFont('helvetica','bold'); doc.setFontSize(7.2);
+    doc.text('Previstas ' + fH(E.t.prev) + '  ·  Trabalhadas ' + fH(E.t.trab) + '  ·  Extras ' + fH(E.t.extra) + '  ·  Faltas ' + E.t.faltas + '  ·  Atestados ' + E.t.atest + '  ·  Atrasos ' + fH(E.t.atraso), 12, y); doc.setFont('helvetica','normal');
+    var ys = y0 + 138.5; doc.setDrawColor(80,80,80); doc.line(12, ys, 95, ys); doc.line(115, ys, 198, ys);
+    doc.setFontSize(7); doc.text(c.nome, 12, ys+3.2); doc.text(EMPRESA + ' (empregador)', 115, ys+3.2);
+    doc.setFontSize(5.6); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('Ponto por exceção, conforme acordo individual (CLT art. 74, §4º).', 12, ys+6.6); doc.setTextColor(INK[0],INK[1],INK[2]);
+  }
+  /* põe uma lista de colaboradores em pares por folha; jaTem = o documento já tem conteúdo */
+  function espelhosEmPares(doc, lista, ym, jaTem){
+    lista.forEach(function(c, i){ if (i % 2 === 0 && (jaTem || i > 0)) doc.addPage(); meiaEspelho(doc, c, ym, i % 2); });
+    return lista.length;
   }
   async function gerarPDF(){
     var mod = await import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm'), J = mod.jsPDF || mod.default.jsPDF || mod.default;
@@ -534,7 +555,7 @@ window.initContabil = async function initContabil(){
     cats.forEach(function(k, i){ if (y > 285){ doc.addPage(); y = topo('Despesas · ' + mm, EMPRESA); } doc.setFontSize(9); doc.text(k, 14, y); var w = 90 * D.cat[k] / mx; var cc = PAL[i % PAL.length]; doc.setFillColor(cc[0],cc[1],cc[2]); doc.rect(70, y-3, Math.max(1,w), 4, 'F'); doc.text(brl(D.cat[k]), 196, y, { align:'right' }); y += 7; });
     var A = agendaMes(ym); y += 4; if (y > 240){ doc.addPage(); y = topo('Obrigações · ' + mm, EMPRESA); } y = tit(y, 'Obrigações do mês');
     A.forEach(function(x){ if (y > 285){ doc.addPage(); y = topo('Obrigações · ' + mm, EMPRESA); } var ok = feito(x.k), c = ok ? GR : x.d < T0() ? RD : MU; doc.setFontSize(9); doc.setTextColor(c[0],c[1],c[2]); doc.text(fd(x.d) + '  ' + (ok ? 'feito' : x.d < T0() ? 'atrasado' : 'a fazer'), 14, y); doc.setTextColor(INK[0],INK[1],INK[2]); doc.text(x.t, 50, y); y += 5.5; });
-    eq.forEach(function(c){ paginaEspelho(doc, topo, c, ym, true); });
+    espelhosEmPares(doc, eq, ym, true);
     return { blob: doc.output('blob'), nome: 'fechamento-' + norm(EMPRESA).replace(/\s+/g,'-') + '-' + ym + '.pdf' };
   }
   /* ---------------- recibo e espelho por colaborador (a partir da despesa) ---------------- */
@@ -607,13 +628,15 @@ window.initContabil = async function initContabil(){
     var L = pessoasDocs(ym).filter(function(x){ return !so || String(x.c.id) === String(so.id); });
     var doc = await novoDoc(), topo = mkTopo(doc), pags = 0;
     function nova(){ if (pags++) doc.addPage(); }
+    var esp = [];
     L.forEach(function(x){
       if (x.pag && (!so || so.tipo === 'recibo')){
         nova(); viaRecibo(doc, 0, '1ª via · empresa', x.c, x.pag, ym); doc.setLineDashPattern([1.5,1.5], 0); doc.setDrawColor(170,170,170); doc.line(8, 148.5, 202, 148.5); doc.setLineDashPattern([], 0);
         doc.setFontSize(7); doc.setTextColor(150,150,150); doc.text('recorte aqui', 105, 147, { align:'center' }); viaRecibo(doc, 148.5, '2ª via · colaborador', x.c, x.pag, ym);
       }
-      if (x.ponto && (!so || so.tipo === 'espelho')){ paginaEspelho(doc, topo, x.c, ym, pags++ > 0); }
+      if (x.ponto && (!so || so.tipo === 'espelho')) esp.push(x.c);
     });
+    if (esp.length){ espelhosEmPares(doc, esp, ym, pags > 0); pags += esp.length; }
     if (!pags) return null;
     var slug = so ? norm(L[0].c.nome).replace(/[^a-z0-9]+/g,'-') + '-' : 'equipe-';
     return { blob: doc.output('blob'), nome: (so ? (so.tipo === 'recibo' ? 'recibo-' : 'espelho-') : 'recibos-e-espelhos-') + slug + ym + '.pdf' };
@@ -656,7 +679,7 @@ window.initContabil = async function initContabil(){
       viaRecibo(doc, 0, '1ª via · empresa', c, e, ref); doc.setLineDashPattern([1.5,1.5], 0); doc.setDrawColor(170,170,170); doc.line(8, 148.5, 202, 148.5); doc.setLineDashPattern([], 0);
       doc.setFontSize(7); doc.setTextColor(150,150,150); doc.text('recorte aqui', 105, 147, { align:'center' }); viaRecibo(doc, 148.5, '2ª via · colaborador', c, e, ref);
     }
-    if (tipo === 'espelho' || tipo === 'ambos') await comMes(ref, function(){ paginaEspelho(doc, topo, c, ref, tipo === 'ambos'); });
+    if (tipo === 'espelho' || tipo === 'ambos') await comMes(ref, function(){ espelhosEmPares(doc, [c], ref, tipo === 'ambos'); });
     var nome = (tipo === 'espelho' ? 'espelho-' : tipo === 'recibo' ? 'recibo-' : 'recibo-e-espelho-') + slug + '-' + ref + '.pdf';
     return { blob: doc.output('blob'), nome: nome };
   }
