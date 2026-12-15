@@ -681,6 +681,15 @@ window.initContabil = async function initContabil(){
     var c = colabDaDespesa(e); if (c) return go(c); escolherColab(e, go);
   };
   window.contabilColabDaDespesa = function(e){ var c = colabDaDespesa(e); return c ? c.nome : null; };
+  /* obrigações ainda não cumpridas deste mês e do próximo (para o widget do iPhone) */
+  window.contabilPendentes = function(){
+    try {
+      var ym = hojeISO().slice(0,7), ym2 = ymOf(addM(pd(ym + '-01'), 1));
+      return agendaMes(ym).concat(agendaMes(ym2)).filter(function(x){ return !feito(x.k); })
+        .sort(function(a,b){ return a.d - b.d; }).slice(0, 20)
+        .map(function(x){ return { t: x.t, sub: x.sub, data: dk(x.d) }; });
+    } catch(e){ return null; }
+  };
 
   async function enviarFechamento(soBaixar){
     msg('Gerando o PDF…');

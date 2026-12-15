@@ -2025,6 +2025,45 @@ window.renderConciliacaoHistorico = async function(){
 };
 
 // ================= MENSAL =================
+// ================= WIDGET DO IPHONE =================
+// Guarda em resumo_cache.dados.widget o que o widget "Situação da House" mostra:
+// a situação do Início, as contas ainda abertas (este mês e o próximo) e as obrigações do Contábil.
+// Só acrescenta essa chave ao resumo; não mexe no resto.
+window.publicarWidget = (function(){
+  var ultimo = '', timer = null;
+  function contasDoMes(ym){
+    var cp = buildContasPagar(ym), st = (window.statusContasPagarPorMes || {})[ym] || {}, L = [];
+    var fim = new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate();
+    cp.grupos.forEach(function(g){ g.itens.forEach(function(it){
+      if (it.realizado > 0 || it.naoHouve) return;
+      var s = st[it.nome] && st[it.nome].status;
+      if (s === 'pago' || s === 'agendado' || s === 'nao_houve') return;
+      var dia = cpDiaVenc(it.nome); if (dia == null) return;
+      L.push({ nome: it.nome, data: ym + '-' + String(Math.min(dia, fim)).padStart(2,'0'), valor: Math.round((it.planejado || 0) * 100) / 100 });
+    }); });
+    return L;
+  }
+  async function enviar(){
+    try {
+      if (!window.sb) return;
+      var hoje = todayISOTop(), ym = hoje.slice(0,7), d = new Date(+ym.slice(0,4), +ym.slice(5,7), 1);
+      var ym2 = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+      var contas = contasDoMes(ym).concat(contasDoMes(ym2)).sort(function(a,b){ return a.data.localeCompare(b.data); }).slice(0, 40);
+      var obrig = (window.contabilPendentes ? window.contabilPendentes() : null);
+      var w = { situacao: window._sitHouse || null, contas: contas, obrigacoes: obrig, em: new Date().toISOString() };
+      var chave = JSON.stringify([w.situacao, w.contas, w.obrigacoes]);
+      if (chave === ultimo) return;
+      var atual = await window.sb.from('resumo_cache').select('dados').eq('id', 1).single();
+      if (atual.error || !atual.data) return;
+      var dados = atual.data.dados || {};
+      dados.widget = w;
+      var r = await window.sb.from('resumo_cache').update({ dados: dados }).eq('id', 1);
+      if (!r.error) ultimo = chave;
+    } catch(e){ /* best-effort */ }
+  }
+  return function(){ clearTimeout(timer); timer = setTimeout(enviar, 4000); };
+})();
+
 // ================= CONTAS A PAGAR =================
 window.vencimentosProximos = function(){
   var hojeDate = new Date(); hojeDate.setHours(0,0,0,0);
@@ -4879,6 +4918,7 @@ window.initMenu = function initMenu(){
     if (nivel === 'ok' && avisos.some(function(a){ return a.pri <= 2; })) nivel = 'wa';
     var NIV = { ok:['Em dia','var(--good)'], wa:['Atenção','var(--warning)'], ba:['Crítico','var(--critical)'] };
     var urgentes = avisos.filter(function(a){ return a.pri <= 2; }).length;
+    window._sitHouse = { nota: nota, nivel: nivel, urgentes: urgentes, itens: avisos.length };
     var resumoTxt = !avisos.length ? 'Nada pendente agora.'
       : (urgentes ? urgentes + (urgentes === 1 ? ' ponto para resolver' : ' pontos para resolver') + ' · ' : '') + avisos.length + (avisos.length === 1 ? ' item' : ' itens') + ' na lista abaixo';
 
@@ -4951,6 +4991,7 @@ window.initMenu = function initMenu(){
     h += '</div></div>';
 
     box.innerHTML = h;
+    if (window.publicarWidget) window.publicarWidget();
   }
 
   box.addEventListener('click', async function(e){
