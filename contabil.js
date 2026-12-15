@@ -659,9 +659,10 @@ window.initContabil = async function initContabil(){
     var nome = (tipo === 'espelho' ? 'espelho-' : tipo === 'recibo' ? 'recibo-' : 'recibo-e-espelho-') + slug + '-' + ref + '.pdf';
     return { blob: doc.output('blob'), nome: nome };
   }
+  function ehCelular(){ return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); }
   async function entregar(P){
     var file = new File([P.blob], P.nome, { type:'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], title:P.nome }); return; } catch(x){ if (x && x.name === 'AbortError') return; } }
+    if (ehCelular() && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], title:P.nome }); return; } catch(x){ if (x && x.name === 'AbortError') return; } }
     var a = document.createElement('a'); a.href = URL.createObjectURL(P.blob); a.download = P.nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
   function escolherColab(e, cb){
@@ -697,7 +698,7 @@ window.initContabil = async function initContabil(){
     var file = new File([P.blob], P.nome, { type:'application/pdf' }), mm = MES[+S.ym.slice(5,7)-1];
     var texto = 'Olá, ' + OFFICE.curto + '! Segue o fechamento de ' + mm + ' da ' + EMPRESA + ' (ponto, vendas x notas, equipe e despesas). Responda OK quando receber.';
     var foi = false;
-    if (!soBaixar && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], title: P.nome, text: texto }); foi = true; } catch(e){ if (e && e.name === 'AbortError'){ msg(''); return; } } }
+    if (!soBaixar && ehCelular() && navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], title: P.nome, text: texto }); foi = true; } catch(e){ if (e && e.name === 'AbortError'){ msg(''); return; } } }
     if (!foi){ var a = document.createElement('a'); a.href = URL.createObjectURL(P.blob); a.download = P.nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
       if (!soBaixar) window.open('https://wa.me/' + OFFICE.whats + '?text=' + encodeURIComponent(texto + ' (o PDF foi baixado: anexe na conversa)'), '_blank'); }
     if (soBaixar){ msg('PDF baixado.'); return; }
