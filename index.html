@@ -384,6 +384,8 @@
   .viz-root .pl-linha input.pl-nome-in { flex: 1 1 150px; min-width: 0; }
   .viz-root .pl-linha input.pl-val, .viz-root .pl-add input.pl-val { flex: 0 0 120px; width: 120px; text-align: right; font-variant-numeric: tabular-nums; }
   .viz-root .pl-nota { flex: 1 1 100%; font-size: 11.5px; }
+  .viz-root .pl-dia-wrap { display:inline-flex; align-items:center; gap:4px; font-size:12px; color: var(--muted, #6b7280); }
+  .viz-root input.pl-dia { width: 46px !important; flex: 0 0 46px; text-align:center; color: var(--ink, #111827); font-weight:600; padding-left:4px; padding-right:4px; font-variant-numeric: tabular-nums; }
   .viz-root .pl-add { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-top: 10px; margin-top: 4px; border-top: 1px dashed var(--grid); }
   .viz-root .pl-add input.pl-nome-in { flex: 1 1 150px; min-width: 0; }
   .mod-tag { font-size:11px; padding:2px 7px; border-radius:6px; background:rgba(255,110,1,.14); color:#C2410C; margin-left:auto; flex:none; white-space:nowrap; }
@@ -1318,6 +1320,30 @@ function cpMsgErro(res){
   return m;
 }
 // quando um item é renomeado, o dia de vencimento e a situação (aberto/agendado/pago) acompanham o novo nome
+/* dia de vencimento de um item: nome exato; se não houver, o mesmo nome sem acento/letra repetida */
+function cpDiaVenc(nome){
+  var mapa = window.vencimentosPorItem || {};
+  if (mapa[nome] != null) return mapa[nome];
+  var k = chaveNome(nome).replace(/\s+/g,' ');
+  var chaves = Object.keys(mapa).filter(function(n){ return mapa[n] != null; });
+  var achado = chaves.filter(function(n){ return chaveNome(n).replace(/\s+/g,' ') === k; })[0];
+  if (achado) return mapa[achado];
+  // nome curto salvo antes (ex.: "INSS" para "Impostos INSS", "DAS" para "DAS - Simples Nacional")
+  var melhor = null, tam = 0;
+  chaves.forEach(function(n){
+    var kn = chaveNome(n).replace(/\s+/g,' ').trim();
+    if (kn.length >= 3 && (' ' + k + ' ').indexOf(' ' + kn + ' ') >= 0 && kn.length > tam){ melhor = n; tam = kn.length; }
+  });
+  return melhor ? mapa[melhor] : null;
+}
+window.cpDiaVenc = cpDiaVenc;
+function cpLerDia(v){
+  v = String(v == null ? '' : v).trim();
+  if (v === '') return { vazio: true };
+  var n = parseInt(v, 10);
+  if (!/^\d{1,2}$/.test(v) || n < 1 || n > 31) return { erro: true };
+  return { dia: n };
+}
 async function cpAplicarRenomes(renomes, mes){
   var avisos = [];
   for (var i = 0; i < renomes.length; i++){
@@ -1351,7 +1377,7 @@ window.renderPlanejadoCP = function(){
   var totalMes = buildContasPagar(ym).total.planejado;
   var h = '<div class="mod-bar"><span id="msg-planejado" class="mod-msg"></span></div>';
   h += '<div class="card"><h3>Editar itens e valores — Contas a pagar</h3>';
-  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes e valores e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam.</div>';
+  h += '<div class="cardsub">Mês: <b>' + cpEsc(mesLabelTop(ym)) + '</b> (troque no seletor do topo). Edite nomes, valores e o <b>dia de vencimento</b> e toque em "Salvar"; use "remover" e "Adicionar" para tirar ou incluir itens. Tudo vale <b>a partir deste mês</b>; os meses anteriores continuam como estavam.</div>';
   if (window.__cpPlanErro){
     h += '<div class="mod-aviso alerta">Não consegui carregar os ajustes do banco (' + cpEsc(window.__cpPlanErro) + '). Rode as migrações 012 e 013 no Supabase; enquanto isso valem os valores padrão e não é possível salvar.</div>';
   }
@@ -1367,6 +1393,8 @@ window.renderPlanejadoCP = function(){
       if (e.padrao != null && Math.abs(e.planejado - e.padrao) >= 0.005) notas.push('padrão ' + cpEsc(fmtBRL(e.padrao)));
       linhas += '<div class="pl-linha"><input class="mod-campo pl-nome-in" type="text" data-pl-g="' + gi + '" data-pl-chave="' + cpEsc(e.chave) + '" value="' + cpEsc(e.nome) + '">';
       linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-chave="' + cpEsc(e.chave) + '" value="' + cpEsc(moneyValueToDisplayTop(e.planejado)) + '">';
+      var diaE = cpDiaVenc(e.nome);
+      linhas += '<label class="pl-dia-wrap" title="Dia do mês em que a conta vence">dia <input class="mod-campo pl-dia" inputmode="numeric" maxlength="2" data-pl-g="' + gi + '" data-pl-chave="' + cpEsc(e.chave) + '" data-pl-orig="' + (diaE != null ? diaE : '') + '" value="' + (diaE != null ? diaE : '') + '" placeholder="—"></label>';
       linhas += '<button class="mod-mini" data-pl-remover="' + cpEsc(e.chave) + '" data-pl-g="' + gi + '">remover</button>';
       if (notas.length) linhas += '<div class="mod-msg pl-nota">' + notas.join(' · ') + '</div>';
       linhas += '</div>';
@@ -1376,7 +1404,7 @@ window.renderPlanejadoCP = function(){
     soma += restoAtual;
     linhas += '<div class="pl-linha"><span class="pl-nome">' + (efet.length ? 'Outros do grupo (sem item específico)' : 'Valor do grupo') + (Math.abs(restoAtual - restoPadrao) >= 0.005 ? ' <span class="mod-msg">· padrão ' + cpEsc(fmtBRL(restoPadrao)) + '</span>' : '') + '</span>';
     linhas += '<input class="mod-campo pl-val" inputmode="numeric" data-pl-g="' + gi + '" data-pl-resto="1" value="' + cpEsc(moneyValueToDisplayTop(restoAtual)) + '"></div>';
-    linhas += '<div class="pl-add"><input class="mod-campo pl-nome-in" type="text" id="pl-add-nome-' + gi + '" placeholder="Novo item"><input class="mod-campo pl-val" inputmode="numeric" id="pl-add-val-' + gi + '" placeholder="Valor (R$)"><button class="btn-dash" data-pl-add="' + gi + '">Adicionar</button></div>';
+    linhas += '<div class="pl-add"><input class="mod-campo pl-nome-in" type="text" id="pl-add-nome-' + gi + '" placeholder="Novo item"><input class="mod-campo pl-val" inputmode="numeric" id="pl-add-val-' + gi + '" placeholder="Valor (R$)"><label class="pl-dia-wrap" title="Dia do mês em que a conta vence">dia <input class="mod-campo pl-dia" inputmode="numeric" maxlength="2" id="pl-add-dia-' + gi + '" placeholder="—"></label><button class="btn-dash" data-pl-add="' + gi + '">Adicionar</button></div>';
     h += '<div class="cp-grupo"><div class="cp-grupo-head"><span class="cp-grupo-nome">' + cpEsc(g.nome) + '<small>' + efet.length + (efet.length === 1 ? ' item' : ' itens') + '</small></span><span class="cp-grupo-tot">' + cpEsc(fmtBRL(cpRound2(soma))) + '</span></div><div class="cp-grupo-corpo">' + linhas + '</div></div>';
   });
   h += '<div class="mod-linha" style="margin:14px 0 4px"><button class="btn-dash" id="pl-salvar">Salvar alterações de ' + cpEsc(mesLabelTop(ym)) + '</button></div>';
@@ -1401,7 +1429,9 @@ window.renderPlanejadoCP = function(){
         if (el.dataset.plResto) restoIn[el.dataset.plG] = el.value;
         else if (el.dataset.plChave !== undefined) valsIn[el.dataset.plG + '|' + el.dataset.plChave] = el.value;
       });
-      var novas = [], renomes = [], finais = {}, erro = '';
+      var diasIn = {};
+      box.querySelectorAll('.pl-dia[data-pl-chave]').forEach(function(el){ diasIn[el.dataset.plG + '|' + el.dataset.plChave] = { v: el.value, orig: el.dataset.plOrig }; });
+      var novas = [], renomes = [], finais = {}, erro = '', dias = [];
       grupos.forEach(function(g, gi){
         cpItensEfetivos(mes, g).forEach(function(e){
           var k = gi + '|' + e.chave;
@@ -1411,6 +1441,12 @@ window.renderPlanejadoCP = function(){
           var chaveNome = novoNome.toLowerCase();
           if (finais[chaveNome]){ erro = 'Nome repetido: "' + novoNome + '". Cada item precisa de um nome diferente.'; return; }
           finais[chaveNome] = true;
+          var dIn = diasIn[k];
+          if (dIn){
+            var ld = cpLerDia(dIn.v);
+            if (ld.erro){ erro = 'Dia de vencimento inválido em "' + novoNome + '" (use de 1 a 31).'; return; }
+            if (!ld.vazio && String(ld.dia) !== String(dIn.orig)) dias.push({ item_nome: novoNome, dia_vencimento: ld.dia });
+          }
           if (novoNome !== e.nome || Math.abs(novoVal - e.planejado) >= 0.005){
             novas.push({ competencia: mes, grupo: g.nome, item: e.chave, nome: (novoNome === e.chave ? null : novoNome), valor: novoVal, removido: false });
             if (novoNome !== e.nome) renomes.push({ velho: e.nome, novo: novoNome });
@@ -1422,16 +1458,25 @@ window.renderPlanejadoCP = function(){
         }
       });
       if (erro){ msg(erro); return; }
-      if (!novas.length){ msg('Nada foi alterado.'); return; }
+      if (!novas.length && !dias.length){ msg('Nada foi alterado.'); return; }
       btn.disabled = true; msg('Salvando…');
-      var res = await window.sb.from('contas_pagar_planejado').upsert(novas, { onConflict: 'competencia,grupo,item' });
+      var avisos = [];
+      if (novas.length){
+        var res = await window.sb.from('contas_pagar_planejado').upsert(novas, { onConflict: 'competencia,grupo,item' });
+        if (res.error){ btn.disabled = false; msg('Não consegui salvar: ' + cpMsgErro(res)); return; }
+        cpGuardarLinhas(novas);
+        window.__cpPlanErro = '';
+        avisos = await cpAplicarRenomes(renomes, mes);
+      }
+      if (dias.length){
+        var resD = await window.sb.from('contas_pagar_vencimentos').upsert(dias);
+        if (resD.error) avisos.push('dia de vencimento');
+        else { var mapaD = window.vencimentosPorItem = window.vencimentosPorItem || {}; dias.forEach(function(d){ mapaD[d.item_nome] = d.dia_vencimento; }); }
+      }
       btn.disabled = false;
-      if (res.error){ msg('Não consegui salvar: ' + cpMsgErro(res)); return; }
-      cpGuardarLinhas(novas);
-      window.__cpPlanErro = '';
-      var avisos = await cpAplicarRenomes(renomes, mes);
       cpAtualizarTelas();
-      msg('Salvo — ' + novas.length + (novas.length === 1 ? ' alteração' : ' alterações') + ' a partir de ' + mesLabelTop(mes) + '.' + (avisos.length ? ' Atenção: não consegui acompanhar o novo nome no(a) ' + avisos.join(', ') + '.' : ''));
+      var nAlt = novas.length + dias.length;
+      msg('Salvo — ' + nAlt + (nAlt === 1 ? ' alteração' : ' alterações') + ' a partir de ' + mesLabelTop(mes) + '.' + (avisos.length ? ' Atenção: não consegui salvar o(a) ' + avisos.join(', ') + '.' : ''));
       return;
     }
 
@@ -1460,6 +1505,8 @@ window.renderPlanejadoCP = function(){
       nomeA = (nomeA || '').trim();
       var valA = displayToNumberTop((document.getElementById('pl-add-val-' + gi2) || {}).value);
       if (!nomeA){ msg('Informe o nome do novo item.'); return; }
+      var diaA = cpLerDia((document.getElementById('pl-add-dia-' + gi2) || {}).value);
+      if (diaA.erro){ msg('Dia de vencimento inválido (use de 1 a 31).'); return; }
       if (cpTodosNomes(mes).some(function(n){ return n.nome.toLowerCase() === nomeA.toLowerCase(); })){ msg('Já existe um item com esse nome neste mês.'); return; }
       var chavesGrupo = {};
       (gA.itens || []).forEach(function(i){ chavesGrupo[i.nome] = true; });
@@ -1476,8 +1523,14 @@ window.renderPlanejadoCP = function(){
       btn.disabled = false;
       if (resA.error){ msg('Não consegui adicionar: ' + cpMsgErro(resA)); return; }
       cpGuardarLinhas([linhaA]);
+      var avisoDia = '';
+      if (!diaA.vazio){
+        var resAD = await window.sb.from('contas_pagar_vencimentos').upsert({ item_nome: nomeA, dia_vencimento: diaA.dia });
+        if (resAD.error) avisoDia = ' Atenção: não consegui salvar o dia de vencimento.';
+        else { (window.vencimentosPorItem = window.vencimentosPorItem || {})[nomeA] = diaA.dia; }
+      }
       cpAtualizarTelas();
-      msg('"' + nomeA + '" incluído em ' + gA.nome + ' a partir de ' + mesLabelTop(mes) + '.');
+      msg('"' + nomeA + '" incluído em ' + gA.nome + (diaA.vazio || avisoDia ? '' : ', vence dia ' + diaA.dia) + ' a partir de ' + mesLabelTop(mes) + '.' + avisoDia);
     }
   });
 };
@@ -1972,8 +2025,9 @@ window.vencimentosProximos = function(){
   var venc = window.vencimentosPorItem || {};
   var stMes = (window.statusContasPagarPorMes && window.statusContasPagarPorMes[hojeStr]) || {};
   var lista = [];
-  Object.keys(venc).forEach(function(nome){
-    var dia = venc[nome];
+  // só as contas que existem no mês (nomes antigos, como pessoas desligadas, não geram aviso)
+  Object.keys(itensPorNome).forEach(function(nome){
+    var dia = venc[nome] != null ? venc[nome] : cpDiaVenc(nome);
     if (dia == null) return;
     var item = itensPorNome[nome];
     var st = stMes[nome] && stMes[nome].status;
@@ -2042,7 +2096,7 @@ window.renderContasPagar = function renderContasPagar() {
   cp.grupos.forEach(g => {
     rows += `<tr class="group-row"><td>${g.nome}</td><td class="num">${fmtBRL(g.planejado)}</td><td class="num">${fmtBRL(g.realizado)}</td><td></td><td></td></tr>`;
     g.itens.forEach(it => {
-      var diaSalvo = venc[it.nome];
+      var diaSalvo = venc[it.nome] != null ? venc[it.nome] : cpDiaVenc(it.nome);
       var st = (stMap[it.nome] && stMap[it.nome].status) || 'aberto';
       var travadoPago = it.realizado != null;
       if (travadoPago && st !== 'pago'){ st = 'pago'; autoPagar.push(it.nome); }
