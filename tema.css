@@ -294,3 +294,37 @@ body { background: #F4F4F2; }
   #hf-sidebar .hf-subs button.on { color: #B84A00; background: rgba(255,110,1,.1); }
 }
 #app .tabbtn.active { background: #111111; color: #fff; }
+
+/* ================= VIDRO FORTE — formas da marca no fundo, cartões translúcidos ================= */
+html { background: #F4F4F2; }
+body { background: transparent; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 96% 6%,   #FF6E01 0 140px, transparent 141px),
+    radial-gradient(circle at -6% 52%,  #111111 0 95px,  transparent 96px),
+    radial-gradient(circle at 92% 70%,  #FF9A4D 0 70px,  transparent 71px),
+    radial-gradient(circle at 10% 104%, #FF6E01 0 120px, transparent 121px),
+    #F4F4F2;
+}
+@media (min-width: 900px) {
+  body::before {
+    left: 232px;   /* as formas ficam só na área do conteúdo, não atrás do menu lateral */
+    background:
+      radial-gradient(circle at 98% 4%,  #FF6E01 0 190px, transparent 191px),
+      radial-gradient(circle at 2% 60%,  #111111 0 120px, transparent 121px),
+      radial-gradient(circle at 70% 98%, #FF9A4D 0 110px, transparent 111px),
+      #F4F4F2;
+  }
+  #hf-sidebar { background: rgba(255,255,255,.92); }
+}
+.viz-root .card, .viz-root .kpi, .viz-root .account-card, #app .card, #tela-login .caixa,
+.viz-root .hoje-kpis .k, .viz-root .eq-kpi {
+  background: rgba(255,255,255,.70);
+  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: 0 1px 0 rgba(255,255,255,.95) inset, 0 12px 32px -16px rgba(0,0,0,.28), 0 1px 2px rgba(0,0,0,.05);
+}
+.viz-root .logo-chip { background: #fff; }
+.viz-root .datatable thead th { background: transparent; }
+#tela-login { background: transparent; }
