@@ -4918,7 +4918,8 @@ window.initMenu = function initMenu(){
     if (nivel === 'ok' && avisos.some(function(a){ return a.pri <= 2; })) nivel = 'wa';
     var NIV = { ok:['Em dia','var(--good)'], wa:['Atenção','var(--warning)'], ba:['Crítico','var(--critical)'] };
     var urgentes = avisos.filter(function(a){ return a.pri <= 2; }).length;
-    window._sitHouse = { nota: nota, nivel: nivel, urgentes: urgentes, itens: avisos.length };
+    window._sitHouse = { nota: nota, nivel: nivel, urgentes: urgentes, itens: avisos.length,
+      avisos: avisos.slice(0, 12).map(function(a){ var tx = function(x){ return String(x || '').replace(/<[^>]*>/g, '').trim(); }; return { t: tx(a.txt), sub: tx(a.sub), pri: a.pri || 9 }; }) };
     var resumoTxt = !avisos.length ? 'Nada pendente agora.'
       : (urgentes ? urgentes + (urgentes === 1 ? ' ponto para resolver' : ' pontos para resolver') + ' · ' : '') + avisos.length + (avisos.length === 1 ? ' item' : ' itens') + ' na lista abaixo';
 
