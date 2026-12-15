@@ -1,5 +1,5 @@
 /* ==================================================================
-   TEMA "PONTUAL" — visual claro, cartões arredondados, verde como cor principal.
+   TEMA HOUSE FIT — branco, preto e laranja, com barras de vidro.
    Camada só de aparência: carregada depois do estilo principal e não muda
    nenhuma lógica. Para voltar ao visual anterior, basta remover a linha
    <link rel="stylesheet" href="tema.css"> do index.html.
@@ -8,39 +8,39 @@
 /* ---------- tokens (forçando o modo claro também no celular em modo escuro) ---------- */
 .viz-root, :root:where(:not([data-theme="light"])) .viz-root, #app, #tela-login {
   color-scheme: light;
-  --page: #EEF2F0;
+  --page: #F4F4F2;
   --surface-1: #ffffff;
-  --surface-2: #F4F7F5;
-  --text-primary: #0F1513;
-  --text-secondary: rgba(15,21,19,.72);
-  --muted: rgba(20,32,27,.55);
-  --grid: rgba(15,40,30,.08);
-  --baseline: rgba(15,40,30,.16);
-  --border: rgba(15,40,30,.09);
-  --line: rgba(15,40,30,.09);
-  --series-1: #0E9F6E;     /* verde principal */
-  --series-2: #0F1513;
+  --surface-2: #F7F7F5;
+  --text-primary: #111111;
+  --text-secondary: rgba(17,17,17,.72);
+  --muted: rgba(17,17,17,.55);
+  --grid: rgba(0,0,0,.08);
+  --baseline: rgba(0,0,0,.16);
+  --border: rgba(0,0,0,.09);
+  --line: rgba(0,0,0,.09);
+  --series-1: #FF6E01;     /* laranja House Fit */
+  --series-2: #111111;
   --series-3: #8A9A93;
-  --series-4: #F0A500;     /* dourado de apoio */
-  --series-8: #0F1513;
+  --series-4: #8A8A8A;     /* cinza de apoio */
+  --series-8: #111111;
   --good: #0E9F6E;
   --warning: #D98A00;
   --critical: #E5484D;
-  --accent: #0E9F6E;
-  --accent-ink: #ffffff;
+  --accent: #FF6E01;
+  --accent-ink: #111111;
   --input-bg: #ffffff;
-  --brand-header: #0F1513;
+  --brand-header: #111111;
   --brand-header-text: #ffffff;
-  --card-shadow: 0 1px 2px rgba(16,40,30,.05), 0 8px 22px -12px rgba(16,40,30,.18);
+  --card-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 22px -12px rgba(0,0,0,.18);
   --pt-rd: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --pt-sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root,
-  #app:not([data-theme="light"]) { color-scheme: light; --page:#EEF2F0; --surface-1:#fff; --text-primary:#0F1513; --text-secondary:rgba(15,21,19,.72); --muted:rgba(20,32,27,.55); --grid:rgba(15,40,30,.08); --border:rgba(15,40,30,.09); --line:rgba(15,40,30,.09); --series-1:#0E9F6E; --series-2:#0F1513; --series-8:#0F1513; --good:#0E9F6E; --critical:#E5484D; --warning:#D98A00; --accent:#0E9F6E; --accent-ink:#fff; --card-shadow:0 1px 2px rgba(16,40,30,.05),0 8px 22px -12px rgba(16,40,30,.18); }
+  #app:not([data-theme="light"]) { color-scheme: light; --page:#F4F4F2; --surface-1:#fff; --text-primary:#111111; --text-secondary:rgba(17,17,17,.72); --muted:rgba(17,17,17,.55); --grid:rgba(0,0,0,.08); --border:rgba(0,0,0,.09); --line:rgba(0,0,0,.09); --series-1:#FF6E01; --series-2:#111111; --series-8:#111111; --good:#0E9F6E; --critical:#E5484D; --warning:#D98A00; --accent:#FF6E01; --accent-ink:#111111; --card-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 22px -12px rgba(0,0,0,.18); }
 }
-html, body { background: #EEF2F0; }
-body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.16), transparent 70%) no-repeat, #EEF2F0; }
+html, body { background: #F4F4F2; }
+body { background: #F4F4F2; }
 .viz-root, #app, #tela-login { background: transparent; color: var(--text-primary); }
 
 /* ---------- fonte ---------- */
@@ -75,7 +75,7 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 
 /* ---------- botões ---------- */
 .btn-dash, .viz-root .btn, #app .btn, #tela-login button {
-  background: linear-gradient(180deg, #13B07C, #0E9F6E);
+  background: #111111;
   color: #fff;
   border: 0;
   border-radius: 14px;
@@ -84,7 +84,7 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
   letter-spacing: 0;
   font-weight: 700;
   font-size: 14px;
-  box-shadow: 0 1px 2px rgba(14,159,110,.25), 0 6px 14px -8px rgba(14,159,110,.55);
+  box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 6px 14px -8px rgba(0,0,0,.45);
 }
 .btn-dash:hover { filter: brightness(1.04); }
 #app .btn.secondary { background: #fff; color: var(--text-primary); border: 1px solid var(--line); box-shadow: none; }
@@ -105,14 +105,14 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 }
 
 /* ---------- etiquetas (pílulas) ---------- */
-.viz-root .mod-tag { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: rgba(15,60,40,.06); color: var(--text-secondary); }
+.viz-root .mod-tag { border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.06); color: var(--text-secondary); }
 .viz-root .mod-tag.ok { background: rgba(52,211,155,.15); color: #0B7A53; }
 .viz-root .mod-tag.grave { background: rgba(229,72,77,.12); color: #C2272D; }
 .viz-root .mod-tag.alerta { background: rgba(255,194,77,.2); color: #9A5B00; }
 
 /* ---------- chips de seleção (nomes, filtros) ---------- */
 .viz-root .mod-nome { border-radius: 99px; background: #fff; border: 1px solid var(--line); padding: 8px 14px; font-size: 14px; color: var(--text-secondary); }
-.viz-root .mod-nome.sel { background: rgba(14,159,110,.12); border-color: transparent; color: #0B7A53; }
+.viz-root .mod-nome.sel { background: rgba(255,110,1,.12); border-color: transparent; color: #B84A00; }
 .viz-root .mod-nome .qt { color: inherit; opacity: .7; }
 
 /* ---------- campos ---------- */
@@ -123,12 +123,12 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
   background: #fff;
 }
 .viz-root .mod-campo:focus, .viz-root select:focus, .viz-root input:focus, .viz-root textarea:focus, #tela-login input:focus {
-  outline: none; border-color: rgba(14,159,110,.55); box-shadow: 0 0 0 3px rgba(14,159,110,.12);
+  outline: none; border-color: rgba(255,110,1,.55); box-shadow: 0 0 0 3px rgba(255,110,1,.12);
 }
 #app .field input, .saldo-field input, .viz-root .field input {
   border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 9px 11px;
 }
-#app .field input:focus, .saldo-field input:focus { border: 1px solid rgba(14,159,110,.55); box-shadow: 0 0 0 3px rgba(14,159,110,.12); }
+#app .field input:focus, .saldo-field input:focus { border: 1px solid rgba(255,110,1,.55); box-shadow: 0 0 0 3px rgba(255,110,1,.12); }
 
 /* ---------- listas e tabelas ---------- */
 .viz-root .mod-item { border-top-color: var(--line); }
@@ -143,9 +143,9 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 }
 
 /* ---------- abas internas (Entradas / Saídas etc.) ---------- */
-#app .tabs, .viz-root #app .tabs { border-bottom: 0; gap: 6px; background: rgba(15,60,40,.06); padding: 4px; border-radius: 99px; display: inline-flex; }
+#app .tabs, .viz-root #app .tabs { border-bottom: 0; gap: 6px; background: rgba(0,0,0,.06); padding: 4px; border-radius: 99px; display: inline-flex; }
 #app .tabbtn { text-transform: none; letter-spacing: 0; font-weight: 600; border: 0 !important; border-radius: 99px; padding: 8px 16px; color: var(--text-secondary); background: transparent; }
-#app .tabbtn.active { background: #fff; color: var(--text-primary); box-shadow: 0 1px 2px rgba(16,40,30,.1); }
+#app .tabbtn.active { background: #fff; color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 
 /* ---------- topo: mês + logomarca ---------- */
 .viz-root .updated { background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--card-shadow); }
@@ -162,20 +162,20 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
   border: 1px solid var(--line); border-radius: 99px; background: #fff; color: var(--text-secondary);
   padding: 8px 15px; margin: 0;
 }
-#hf-subnav button.on { background: rgba(14,159,110,.12); border-color: transparent; color: #0B7A53; }
+#hf-subnav button.on { background: rgba(255,110,1,.12); border-color: transparent; color: #B84A00; }
 
 /* ---------- barra inferior (celular): flutuante, de vidro ---------- */
 #hf-bottomnav {
   left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
   border: 1px solid rgba(255,255,255,.7); border-radius: 26px;
   background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 10px 30px -10px rgba(16,40,30,.35), 0 1px 2px rgba(16,40,30,.06);
+  box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.06);
   padding: 6px;
 }
 #hf-bottomnav button { border-radius: 20px; color: var(--muted); padding: 6px 0; gap: 2px; }
 #hf-bottomnav button svg { width: 21px; height: 21px; }
 #hf-bottomnav button .lbl { font-size: 10.5px; }
-#hf-bottomnav button.on { background: rgba(14,159,110,.12); color: #0B7A53; }
+#hf-bottomnav button.on { background: rgba(255,110,1,.12); color: #B84A00; }
 @media (max-width: 899px) { .viz-root { padding-bottom: 104px; } }
 
 /* ---------- menu lateral (computador) ---------- */
@@ -184,14 +184,14 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
   #hf-sidebar .hf-brand { color: var(--text-primary); letter-spacing: .02em; font-size: 15px; padding: 4px 12px 16px; }
   #hf-sidebar .hf-brand small { display: block; font-weight: 500; color: var(--muted); font-size: 11.5px; letter-spacing: 0; margin-top: 2px; }
   #hf-sidebar .hf-area { border-radius: 14px; color: var(--text-secondary); padding: 10px 12px; }
-  #hf-sidebar .hf-area:hover { background: rgba(15,60,40,.05); }
-  #hf-sidebar .hf-area.on { background: rgba(14,159,110,.12); color: #0B7A53; }
+  #hf-sidebar .hf-area:hover { background: rgba(0,0,0,.05); }
+  #hf-sidebar .hf-area.on { background: rgba(255,110,1,.12); color: #B84A00; }
   #hf-sidebar .hf-subs button { border-radius: 10px; color: var(--text-secondary); }
-  #hf-sidebar .hf-subs button.on { color: #0B7A53; background: rgba(14,159,110,.08); }
+  #hf-sidebar .hf-subs button.on { color: #B84A00; background: rgba(255,110,1,.08); }
 }
 
 /* ---------- tela de login ---------- */
-#tela-login { background: radial-gradient(900px 420px at 50% -120px, rgba(52,211,155,.22), transparent 70%), #EEF2F0; }
+#tela-login { background: #F4F4F2; }
 #tela-login .caixa { padding: 28px 24px; }
 #tela-login h1 { letter-spacing: -.02em; }
 
@@ -199,21 +199,21 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 .viz-root .cal-dia, .viz-root [class*="cal"] button { border-radius: 99px; }
 
 /* Escolher colaborador (recibo / espelho) */
-.ct-ov { position: fixed; inset: 0; z-index: 9999; background: rgba(15,30,25,.38); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+.ct-ov { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.38); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
 .ct-ovbox { background: #fff; border-radius: 22px; padding: 18px; width: 100%; max-width: 420px; max-height: 80vh; overflow: auto; box-shadow: 0 20px 50px rgba(0,0,0,.18); }
 .ct-ovbox h3 { margin: 0 0 4px; font-size: 17px; }
-.ct-ovbtn { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid #E3EAE6; border-radius: 14px; background: #F7FAF8; font: inherit; font-weight: 600; color: #14201B; cursor: pointer; text-align: left; }
-.ct-ovbtn small { font-weight: 400; color: #6B7A73; margin-left: 8px; }
-.ct-ovbtn:hover { border-color: #0E9F6E; background: #EAF7F1; }
+.ct-ovbtn { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid #E7E7E5; border-radius: 14px; background: #F7F7F5; font: inherit; font-weight: 600; color: #111111; cursor: pointer; text-align: left; }
+.ct-ovbtn small { font-weight: 400; color: #6B6B6B; margin-left: 8px; }
+.ct-ovbtn:hover { border-color: #FF6E01; background: #FFF1E6; }
 @media (min-width: 640px) { .ct-ov { align-items: center; } }
-.link-btn.doc-btn { color: #0E9F6E; font-weight: 600; }
+.link-btn.doc-btn { color: #B84A00; font-weight: 600; }
 .ct-ov, .ct-ov button { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif; }
-.ct-ovbox .cardsub { font-size: 13px; color: #6B7A73; }
-.ct-ovx { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 999px; background: #EEF2F0; color: #14201B; font-weight: 600; font-size: 15px; cursor: pointer; }
+.ct-ovbox .cardsub { font-size: 13px; color: #6B6B6B; }
+.ct-ovx { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 999px; background: #F4F4F2; color: #111111; font-weight: 600; font-size: 15px; cursor: pointer; }
 
 /* ---------- Equipe: resumo + um card por cargo ---------- */
 .viz-root .eq-resumo { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin:0 0 16px; }
-.viz-root .eq-kpi { background:#fff; border-radius:16px; padding:14px 16px; box-shadow:0 1px 2px rgba(15,40,30,.06); border:1px solid var(--border); display:flex; flex-direction:column; gap:4px; min-width:0; }
+.viz-root .eq-kpi { background:#fff; border-radius:16px; padding:14px 16px; box-shadow:0 1px 2px rgba(0,0,0,.06); border:1px solid var(--border); display:flex; flex-direction:column; gap:4px; min-width:0; }
 .viz-root .eq-kpi-n { font-size:20px; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .viz-root .eq-kpi-l { font-size:12.5px; color:var(--muted); }
 .viz-root .eq-kpi.alerta .eq-kpi-n { color:#C2410C; }
@@ -227,7 +227,7 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 .viz-root .eq-pessoa { padding:12px 0; border-top:1px solid var(--grid); }
 .viz-root .eq-pessoa:first-of-type { border-top:0; }
 .viz-root .eq-linha { display:flex; align-items:center; gap:12px; }
-.viz-root .eq-av { flex:0 0 auto; width:40px; height:40px; border-radius:50%; background:color-mix(in srgb, var(--eq-cor, #6b7a74) 14%, #fff); color:var(--eq-cor, #6b7a74); font-weight:700; font-size:14px; display:flex; align-items:center; justify-content:center; letter-spacing:.02em; }
+.viz-root .eq-av { flex:0 0 auto; width:40px; height:40px; border-radius:50%; background:color-mix(in srgb, var(--eq-cor, #6b6b6b) 14%, #fff); color:var(--eq-cor, #6b6b6b); font-weight:700; font-size:14px; display:flex; align-items:center; justify-content:center; letter-spacing:.02em; }
 .viz-root .eq-info { flex:1; min-width:0; }
 .viz-root .eq-nome { font-weight:650; font-size:15px; color:var(--text-primary); }
 .viz-root .eq-sub { font-size:12.5px; color:var(--muted); margin-top:1px; overflow:hidden; text-overflow:ellipsis; }
@@ -262,3 +262,35 @@ body { background: radial-gradient(1200px 520px at 50% -180px, rgba(52,211,155,.
 .viz-root .cp-topo h3 { margin:0 0 4px; }
 .viz-root .cp-topo .cardsub { max-width:640px; margin:0; }
 .viz-root .eq-form-grid select.mod-campo { max-width:none !important; width:100%; }
+
+
+/* ================= VIDRO (barras e topo) — branco, preto e laranja ================= */
+/* vidro: fundo branco translúcido que desfoca o que passa por trás, borda clara e sombra suave */
+.viz-root .updated, .viz-root .logo-chip {
+  background: rgba(255,255,255,.66);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255,255,255,.9);
+  box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 8px 28px -14px rgba(0,0,0,.25);
+}
+#hf-subnav {
+  background: rgba(244,244,242,.6);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+}
+#hf-subnav button { background: rgba(255,255,255,.7); border-color: rgba(0,0,0,.07); }
+#hf-subnav button.on { background: #111111; color: #fff; border-color: #111111; }
+#hf-bottomnav {
+  background: rgba(255,255,255,.55);
+  -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: 0 1px 0 rgba(255,255,255,.95) inset, 0 14px 34px -12px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.06);
+}
+#hf-bottomnav button { color: #5A5A5A; }
+#hf-bottomnav button.on { background: #111111; color: #fff; }
+#hf-bottomnav button.on svg { color: #FF6E01; }
+@media (min-width: 900px) {
+  #hf-sidebar { background: rgba(255,255,255,.6); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+  #hf-sidebar .hf-area.on { background: #111111; color: #fff; }
+  #hf-sidebar .hf-area.on svg { color: #FF6E01; }
+  #hf-sidebar .hf-subs button.on { color: #B84A00; background: rgba(255,110,1,.1); }
+}
+#app .tabbtn.active { background: #111111; color: #fff; }
