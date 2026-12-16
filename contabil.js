@@ -412,6 +412,7 @@ window.initContabil = async function initContabil(){
       h += '</div>';
       h += '<div class="mod-linha"><button class="mod-mini" data-ct-rep="1" style="font-weight:600;color:var(--series-1)">Repetir o horário de segunda de terça a sexta</button></div>';
       h += '<label class="colab-chk" style="display:block;margin-top:8px;font-size:13.5px"><input type="checkbox" id="ct-sabrod"' + (dd.sab_rodizio ? ' checked' : '') + '> Sábado em rodízio: trabalha só nos sábados em que está na Escala do mês (aba Escala)</label>';
+      if (c.vinculo === 'clt') h += '<div class="mod-linha" style="margin-bottom:6px"><span class="cardsub" style="margin:0">Documentos com estes horários, salário e função:</span><button class="mod-mini" data-ct-contr="contrato" data-id="' + esc(c.id) + '">contrato de experiência (PDF)</button><button class="mod-mini" data-ct-contr="aditivo" data-id="' + esc(c.id) + '">aditivo de jornada (PDF)</button></div>';
       h += '<div class="mod-linha"><button class="btn-dash" data-ct-salvar="' + esc(c.id) + '">Salvar</button><button class="mod-mini" data-ct-toggle="' + esc(c.id) + '">fechar</button></div></div>';
     });
     return h;
@@ -641,6 +642,66 @@ window.initContabil = async function initContabil(){
     var slug = so ? norm(L[0].c.nome).replace(/[^a-z0-9]+/g,'-') + '-' : 'equipe-';
     return { blob: doc.output('blob'), nome: (so ? (so.tipo === 'recibo' ? 'recibo-' : 'espelho-') : 'recibos-e-espelhos-') + slug + ym + '.pdf' };
   }
+  /* ---------------- contrato e aditivo gerados do cadastro ---------------- */
+  var EMP = { razao:'HOUSE FIT ACADEMIA', cnpj:'60.446.454/0001-12', end:'Av. Oliveira Brito, nº 15, Centro, Olindina/BA, CEP 48470-000', rep:'LUIZ RAMON SILVA DE SOUZA', cidade:'Olindina – BA', foro:'Olindina/BA' };
+  var DIAS_EXT = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+  function juntaDias(L){ return L.length === 1 ? L[0] : L.slice(0,-1).join(', ') + ' e ' + L[L.length-1]; }
+  function linhasJornada(J){
+    var G = {}, ord = [];
+    for (var i = 0; i < 7; i++){ var j = dia(J[i]); if (!j) continue; var k = [j.e1, j.s1||'', j.e2||'', j.s2].join('|'); if (!G[k]){ G[k] = { j:j, d:[] }; ord.push(k); } G[k].d.push(DIAS_EXT[i]); }
+    return ord.map(function(k){ var g = G[k], j = g.j; return [juntaDias(g.d), j.e1 + ' às ' + j.s2, (j.s1 && j.e2) ? j.s1 + ' às ' + j.e2 : 'sem intervalo']; });
+  }
+  function horasSem(c){ var m = semanaMin(c); return m % 60 ? fH(m) : String(m/60); }
+  async function pdfContrato(c, tipo){
+    var doc = await novoDoc(), f = S.fun[c.id] || {}, J = jornada(c), y = 18;
+    var EMPR = 'EMPREGADO(A)', oA = 'O(A)', cnpj = S.cfg.cnpj || EMP.cnpj, sal = f.salario != null ? n(f.salario) : null;
+    var adm = c.admissao ? pd(c.admissao) : null, fim = adm ? addD(adm, 89) : null, desde = (f.dados && f.dados.jornada_desde) ? pd(f.dados.jornada_desde) : T0();
+    var B = '____________________';
+    function quebra(h){ if (y + h > 282){ doc.addPage(); y = 18; } }
+    function tit(t){ quebra(12); doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text(t, 18, y); doc.setFont('helvetica','normal'); y += 6; }
+    function par(t, b){ doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.setFontSize(10); var L = doc.splitTextToSize(t, 174); L.forEach(function(l){ quebra(5.2); doc.text(l, 18, y); y += 5.2; }); y += 2.4; doc.setFont('helvetica','normal'); }
+    function tabela(){ var R = linhasJornada(J), X = [18, 92, 140]; quebra(8 + R.length * 6.5); doc.setFillColor(240,239,236); doc.rect(18, y-4.2, 174, 6.2, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(9); ['Dias','Horário','Intervalo'].forEach(function(t,i){ doc.text(t, X[i]+2, y); }); doc.setFont('helvetica','normal'); y += 6.5;
+      R.forEach(function(r){ doc.setFontSize(9.5); var L = doc.splitTextToSize(r[0], 70); doc.text(L, X[0]+2, y); doc.text(r[1], X[1]+2, y); doc.text(r[2], X[2]+2, y); y += Math.max(1, L.length) * 4.6 + 1.8; doc.setDrawColor(225,225,225); doc.line(18, y-3.6, 192, y-3.6); }); y += 3; }
+    function assinaturas(){ quebra(62); y += 4; doc.text(EMP.cidade + ', ' + B + '.', 18, y); y += 22; doc.setDrawColor(60,60,60); doc.line(18, y, 98, y); doc.line(112, y, 192, y); doc.setFontSize(8.5); doc.text(EMP.razao + ' (Rep.: Luiz Ramon Silva de Souza)', 18, y+4); doc.text(c.nome + ' (empregado(a))', 112, y+4); y += 20; doc.line(18, y, 98, y); doc.line(112, y, 192, y); doc.text('Testemunha 1 · nome e CPF', 18, y+4); doc.text('Testemunha 2 · nome e CPF', 112, y+4); doc.setFontSize(10); }
+    var mais8 = J.some(function(j){ return work(j) > 480; }), semSab = !dia(J[5]);
+    var cab = 'EMPREGADORA: ' + EMP.razao + ', pessoa jurídica de direito privado, CNPJ nº ' + cnpj + ', com sede na ' + EMP.end + ', representada por seu responsável legal, ' + EMP.rep + ', CPF nº ' + B + '.';
+    var pes = EMPR + ': ' + c.nome + ', ' + B + ' (nacionalidade), nascido(a) em ' + B + ', RG nº ' + B + ', CPF nº ' + (f.cpf || B) + ', residente na ' + B + B + '.';
+    var comp = 'As partes ajustam, por acordo individual escrito, a compensação de jornada prevista no art. 59, § 6º, da CLT: o tempo trabalhado além de 8 (oito) horas diárias destina-se a compensar a ausência de trabalho aos sábados, sem caracterizar hora extra, respeitado o limite de 44 (quarenta e quatro) horas semanais.';
+    var extras = 'As horas que excederem a jornada contratada serão pagas como horas extras, com adicional mínimo de 50% (cinquenta por cento), ou compensadas na forma da lei.';
+    doc.setFont('helvetica','bold'); doc.setFontSize(12.5);
+    if (tipo === 'contrato'){
+      doc.text(doc.splitTextToSize('CONTRATO INDIVIDUAL DE TRABALHO POR PRAZO DETERMINADO A TÍTULO DE EXPERIÊNCIA', 174), 105, y, { align:'center' }); y += 14;
+      par(cab); par(pes);
+      par('As partes firmam o presente contrato de experiência, nos termos dos arts. 443, § 2º, alínea "c", e 445, parágrafo único, da Consolidação das Leis do Trabalho (CLT), mediante as cláusulas a seguir.');
+      tit('CLÁUSULA 1 – DA FUNÇÃO'); par(oA + ' ' + EMPR + ' exercerá a função de ' + (c.cargo || B) + ', com as atividades próprias da função e demais tarefas compatíveis com ela.');
+      if (!c.cref && !c.da_aula) par('Parágrafo único. Por não ser profissional de Educação Física registrado(a) no CREF, é vedado ao(à) ' + EMPR + ' prescrever, orientar ou corrigir exercícios físicos, montar treinos ou ministrar aulas, conforme a Lei nº 9.696/1998. Qualquer dúvida técnica de aluno deverá ser encaminhada ao profissional de Educação Física responsável.');
+      tit('CLÁUSULA 2 – DO PRAZO'); par('O presente contrato vigorará por 90 (noventa) dias, de ' + (adm ? fdl(adm) : B) + ' a ' + (fim ? fdl(fim) : B) + '.');
+      par('Parágrafo único. Se, terminado esse prazo, ' + 'o(a) ' + EMPR + ' continuar prestando serviços, o contrato passará automaticamente a vigorar por prazo indeterminado.');
+      tit('CLÁUSULA 3 – DA JORNADA DE TRABALHO'); par(oA + ' ' + EMPR + ' cumprirá a seguinte jornada, ' + (semSab ? 'sem' : 'com') + ' trabalho aos sábados:'); tabela();
+      par('A jornada é de ' + horasSem(c) + ' horas semanais.');
+      if (mais8) par('Parágrafo primeiro. ' + comp);
+      par((mais8 ? 'Parágrafo segundo. ' : 'Parágrafo único. ') + extras);
+      tit('CLÁUSULA 4 – DA REMUNERAÇÃO'); par(oA + ' ' + EMPR + ' receberá o salário mensal de ' + (sal != null ? brl(sal) + ' (' + extenso(sal) + ')' : 'R$ ' + B) + ', pago até o 5º (quinto) dia útil do mês seguinte ao trabalhado, por transferência PIX para a chave ' + B + '.');
+      tit('CLÁUSULA 5 – DAS OBRIGAÇÕES'); par(oA + ' ' + EMPR + ' compromete-se a cumprir as normas internas da EMPREGADORA, zelar pelos equipamentos e pelo ambiente da academia e manter sigilo sobre os dados pessoais de alunos e as informações internas da empresa, em conformidade com a Lei nº 13.709/2018 (LGPD).');
+      par('Parágrafo único. Os danos causados à EMPREGADORA poderão ser descontados do salário em caso de dolo, ou de culpa quando houver acordo entre as partes, conforme o art. 462, § 1º, da CLT.');
+      tit('CLÁUSULA 6 – DA RESCISÃO ANTECIPADA'); par('A rescisão antes do término do prazo, sem justa causa, observará os arts. 479 e 480 da CLT.');
+      par('E, por estarem de acordo, as partes assinam o presente contrato em 2 (duas) vias de igual teor, na presença de duas testemunhas.');
+    } else {
+      doc.text('TERMO ADITIVO AO CONTRATO DE TRABALHO', 105, y, { align:'center' }); y += 6; doc.setFontSize(10.5); doc.text('Alteração de jornada', 105, y, { align:'center' }); y += 11;
+      par(cab); par(pes);
+      par('As partes, de comum acordo, alteram o contrato de trabalho firmado' + (adm ? ' com início em ' + fdl(adm) : '') + ', nos termos do art. 468 da CLT, mediante as cláusulas a seguir.');
+      tit('CLÁUSULA 1 – DA NOVA JORNADA'); par('A partir de ' + fdl(desde) + ', ' + 'o(a) ' + EMPR + ' cumprirá a seguinte jornada, ' + (semSab ? 'sem' : 'com') + ' trabalho aos sábados:'); tabela();
+      par('A jornada passa a ser de ' + horasSem(c) + ' horas semanais.');
+      if (mais8) par('Parágrafo primeiro. ' + comp);
+      par((mais8 ? 'Parágrafo segundo. ' : 'Parágrafo único. ') + extras);
+      tit('CLÁUSULA 2 – DO SALÁRIO'); par('A alteração não reduz o salário, que permanece ' + (sal != null ? 'em ' + brl(sal) + ' (' + extenso(sal) + ') mensais' : 'o mesmo') + '.');
+      tit('CLÁUSULA 3 – DAS DEMAIS CLÁUSULAS'); par('Permanecem inalteradas as demais cláusulas do contrato de trabalho que não conflitem com este aditivo.');
+      par('E, por estarem de acordo, as partes assinam o presente termo em 2 (duas) vias de igual teor, na presença de duas testemunhas.');
+    }
+    assinaturas();
+    var slug = norm(c.nome).replace(/[^a-z0-9]+/g,'-');
+    return { blob: doc.output('blob'), nome: (tipo === 'contrato' ? 'contrato-experiencia-' : 'aditivo-jornada-') + slug + '.pdf' };
+  }
   async function novoDoc(){ var mod = await import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm'), J = mod.jsPDF || mod.default.jsPDF || mod.default; return new J({ unit:'mm', format:'a4' }); }
   function pegaLogo(){ try { var im = document.querySelector('.logo-chip img'); if (im && im.src.indexOf('data:image') === 0) return im.src; } catch(e){} return null; }
   function mkTopo(doc){ var W = 210, INK = [20,20,20], logo = pegaLogo();
@@ -740,7 +801,7 @@ window.initContabil = async function initContabil(){
   function atualizarW(){ var J = lerJornada(); J.forEach(function(j, i){ var el = document.getElementById('ct-w' + i); if (!el) return; var w = work(j), al = almoco(j); el.textContent = dia(j) ? fH(w) + ' de trabalho' + (al ? ' · ' + fH(al) + ' de almoço' : '') : 'folga'; }); }
 
   async function onClick(e){
-    var t = e.target.closest('[data-ct-doc],[data-ct-docs],[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-goto]');
+    var t = e.target.closest('[data-ct-doc],[data-ct-docs],[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-ct-contr],[data-goto]');
     if (!t || !box.contains(t)) return; var D = t.dataset;
     if (D.goto){ var alvo = document.querySelector('.tab[data-view="' + D.goto + '"]'); if (alvo){ alvo.click(); window.scrollTo(0,0); } return; }
     if (D.ctAba){ S.aba = D.ctAba; if (D.ctSel) S.sel = D.ctSel; paint(); window.scrollTo(0, box.getBoundingClientRect().top + window.scrollY - 80); return; }
@@ -767,6 +828,12 @@ window.initContabil = async function initContabil(){
     }
     if (D.ctDeloc){ if (!window.confirm('Remover esta ocorrência?')) return; var r3 = await sb.from('contabil_ocorrencias').delete().eq('id', D.ctDeloc); if (r3.error){ msg('Erro ao remover.'); return; } S.oc = S.oc.filter(function(o){ return o.id !== D.ctDeloc; }); paint(); agendarPainel(); return; }
     if (D.ctCfg){ var al = ((document.getElementById('ct-aliq')||{}).value || '').replace(',','.'); var ok = await salvarCfg({ regime: (document.getElementById('ct-reg')||{}).value || 'simples', aliquota: al ? n(al) : null, cnpj: ((document.getElementById('ct-cnpj')||{}).value || '').trim() || null }); msg(ok ? 'Salvo.' : 'Erro ao salvar.'); paint(); agendarPainel(); return; }
+    if (D.ctContr){
+      var cc = S.col.filter(function(x){ return String(x.id) === String(D.id); })[0]; if (!cc) return;
+      t.disabled = true; msg('Gerando o PDF…');
+      try { await entregar(await pdfContrato(cc, D.ctContr)); msg('Confira e complete os campos em branco antes de imprimir. Se mudou o horário, salve antes de gerar.'); } catch(x){ console.error(x); msg('Não consegui gerar o PDF. Confira a internet e tente de novo.'); }
+      t.disabled = false; return;
+    }
     if (D.ctDoc || D.ctDocs){
       t.disabled = true; msg('Gerando o PDF…');
       try {
