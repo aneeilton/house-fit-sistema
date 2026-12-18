@@ -109,6 +109,11 @@
   .conf-linha{padding:0 0 4px 40px;white-space:nowrap}
   .conf-linha .conf-bt:first-child,.conf-linha .tag:first-child{margin-left:0}
   .conf-desf{background:none;border:0;color:var(--text2);font-size:10.5px;text-decoration:underline;cursor:pointer;padding:0 2px}
+  .pend-box{background:#fff7ef;border:1px solid rgba(255,110,1,.35);border-radius:12px;padding:10px 12px}
+  .pend-box.ok{background:color-mix(in srgb, var(--good) 8%, #fff);border-color:color-mix(in srgb, var(--good) 30%, transparent)}
+  .pend-h{font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .pend-box.ok .pend-h{color:var(--good);margin:0}
+  .pend-n{background:#FF6E01;color:#1A1A1A;border-radius:999px;min-width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;padding:0 7px}
   .tag.warn{background:color-mix(in srgb, var(--warn) 15%, transparent);color:var(--warn);border-color:transparent}
 
   .icon-link{background:none;border:0;cursor:pointer;font-size:13px;padding:1px 3px;line-height:1;margin-right:1px;text-decoration:none;display:inline-block}
@@ -216,14 +221,38 @@
     </header>
 
     <nav class="maintabs">
-      <button class="mtab active" data-area="nutri">Nutricionista</button>
-      <button class="mtab" data-area="visit">Visitantes</button>
+      <button class="mtab active" data-area="visit">Visitantes</button>
+      <button class="mtab" data-area="nutri">Nutricionista</button>
       <button class="mtab" data-area="validade">Validade</button>
       <button class="mtab" data-area="caixa">Fechamento caixa</button>
     </nav>
 
+    <!-- ================= VISITANTES ================= -->
+    <section class="area active" id="area-visit">
+      <div class="toolbar">
+        <div class="seg" id="seg-visit">
+          <button class="segbtn active" data-visit="convidado">Convidado</button>
+          <button class="segbtn" data-visit="experimental">Experimental</button>
+        </div>
+        <div class="mesbar"><label>Mês</label><select id="visit-mes"></select></div>
+      </div>
+
+      <div class="card">
+        <div class="cardhead">
+          <h3 id="visit-titulo">Novo convidado</h3>
+        </div>
+        <div id="form-novo-visitante"></div>
+      </div>
+
+      <div class="card">
+        <div class="cardhead"><h3>Cadastrados no mês</h3><input id="visit-busca" class="search" placeholder="Buscar por nome"></div>
+        <div class="cardsub" id="visit-resumo"></div>
+        <div id="lista-visitantes"></div>
+      </div>
+    </section>
+
     <!-- ================= NUTRICIONISTA ================= -->
-    <section class="area active" id="area-nutri">
+    <section class="area" id="area-nutri">
       <div class="toolbar">
         <div class="seg" id="seg-nutri">
           <button class="segbtn active" data-nutri="mario">Dr. Mário</button>
@@ -239,31 +268,6 @@
       </div>
 
       <div class="card" id="card-repasse"></div>
-    </section>
-
-    <!-- ================= VISITANTES ================= -->
-    <section class="area" id="area-visit">
-      <div class="toolbar">
-        <div class="seg" id="seg-visit">
-          <button class="segbtn active" data-visit="experimental">Experimental</button>
-          <button class="segbtn" data-visit="convidado">Convidado</button>
-        </div>
-        <div class="mesbar"><label>Mês</label><select id="visit-mes"></select></div>
-      </div>
-
-      <div class="card">
-        <div class="cardhead">
-          <h3 id="visit-titulo">Nova aula experimental</h3>
-          <button class="btn" id="btn-novo-visitante">+ Cadastrar</button>
-        </div>
-        <div id="form-novo-visitante" class="subform" hidden></div>
-      </div>
-
-      <div class="card">
-        <div class="cardhead"><h3>Cadastrados no mês</h3><input id="visit-busca" class="search" placeholder="Buscar por nome"></div>
-        <div class="cardsub" id="visit-resumo"></div>
-        <div id="lista-visitantes"></div>
-      </div>
     </section>
 
     <!-- ================= VALIDADE ================= -->
@@ -334,9 +338,13 @@ function waLink(phoneRaw, msg){
   if (d.length <= 11) d = '55' + d;
   return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
 }
+// Mesma pesquisa de satisfação do app (QR code); "o" marca de onde veio a resposta.
+function linkPesquisa(origem){ return 'https://house-fit-sistema.vercel.app/pesquisa.html?o=' + origem; }
 function msgExperimental(nome){
   var primeiro = String(nome||'').trim().split(/\s+/)[0] || '';
-  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Passando pra saber o que você achou da sua aula experimental — foi tudo certinho? Vai ficar muito bem-vindo(a) entre a gente! Quer saber como fica pra se tornar aluno(a)?';
+  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Obrigado por fazer sua aula experimental com a gente!\n'
+    + 'Conta pra gente como foi a sua experiência? É rapidinho, menos de 1 minuto:\n' + linkPesquisa('experimental') + '\n'
+    + 'E se quiser saber como fica pra se tornar aluno(a), é só responder aqui 😊';
 }
 var DIAS_SEMANA_MSG = [
   {n:'domingo', prox:'próximo'},
@@ -362,7 +370,9 @@ function msgConfirmacaoNutri(paciente, ag, nutriNome){
 function msgConvidado(nome, alunoNome){
   var primeiro = String(nome||'').trim().split(/\s+/)[0] || '';
   var alunoPrimeiro = String(alunoNome||'').trim().split(/\s+/)[0] || 'nosso aluno';
-  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Que bom ter você aqui como convidado(a) do(a) ' + alunoPrimeiro + '! O que achou do treino? Bora conhecer nossos planos e treinar com a gente? 😊';
+  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Que bom ter você aqui como convidado(a) do(a) ' + alunoPrimeiro + '!\n'
+    + 'Conta pra gente como foi a sua experiência? É rapidinho, menos de 1 minuto:\n' + linkPesquisa('convidado') + '\n'
+    + 'E se quiser conhecer nossos planos, é só responder aqui 😊';
 }
 
 function popularMeses(sel, atual, onChange){
@@ -378,7 +388,7 @@ function popularMeses(sel, atual, onChange){
 
 /* ---------------- estado ---------------- */
 var PACIENTES = [], AGEND = [], VISIT = [];
-var nutriSel = 'mario', visitTipoSel = 'experimental';
+var nutriSel = 'mario', visitTipoSel = 'convidado';
 var nutriMesSel = hojeYM(), visitMesSel = hojeYM();
 var pacExpand = {};
 
@@ -1012,12 +1022,25 @@ function renderVisitantes(){
     h += '<span class="acoes">';
     h += '<label class="mini-chk"><input type="checkbox" data-msg-enviada="' + v.id + '"' + (v.mensagem_enviada ? ' checked' : '') + '> msg enviada</label>';
     h += '<label class="mini-chk"><input type="checkbox" data-virou-aluno="' + v.id + '"' + (v.virou_aluno ? ' checked' : '') + '> virou aluno</label>';
-    if (wa) h += '<a class="mini wa" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>';
+    if (wa) h += '<a class="mini wa" href="' + wa + '" target="_blank" rel="noopener" data-wa-enviar="' + v.id + '">' + (v.mensagem_enviada ? 'Reenviar pesquisa' : 'Enviar pesquisa') + '</a>';
+    else if (!v.mensagem_enviada) h += '<span class="tag mini-nota">sem telefone</span>';
     h += '</span></div>';
     return h;
   }
 
   var h = '';
+  // Gestão do pós-visita: quem ainda não recebeu a pesquisa de experiência fica no topo.
+  var pendentes = lista.filter(function(v){ return !v.mensagem_enviada; });
+  h += '<div class="pend-box' + (pendentes.length ? '' : ' ok') + '"><div class="pend-h">'
+    + (pendentes.length ? '<span class="pend-n">' + pendentes.length + '</span> aguardando a pesquisa de experiência' : '✓ Pesquisa enviada para todos deste mês') + '</div>';
+  if (pendentes.length){
+    h += '<div class="cardsub" style="margin:0 0 6px">Toque em <b>Enviar pesquisa</b>: abre o WhatsApp com a mensagem e o link, e já marca como enviada.</div>';
+    h += pendentes.map(function(v){
+      var tagP = visitTipoSel === 'convidado' && v.aluno_convite ? '' : (v.atividade ? ' <span class="muted">· ' + esc(v.atividade) + '</span>' : '');
+      return linhaHtml(v, false, tagP);
+    }).join('');
+  }
+  h += '</div><div class="subcard-h" style="margin:14px 0 6px">Todos do mês</div>';
   if (visitTipoSel === 'experimental'){
     var porAtividade = {};
     lista.forEach(function(v){ var k = v.atividade || 'Outros'; (porAtividade[k] = porAtividade[k] || []).push(v); });
@@ -1054,15 +1077,13 @@ document.getElementById('seg-visit').addEventListener('click', function(e){
   var b = e.target.closest('.segbtn'); if (!b) return;
   visitTipoSel = b.getAttribute('data-visit');
   document.querySelectorAll('#seg-visit .segbtn').forEach(function(x){ x.classList.toggle('active', x===b); });
-  document.getElementById('form-novo-visitante').hidden = true;
+  montarFormVisitante();
   renderVisitantes();
 });
 document.getElementById('visit-busca').addEventListener('input', renderVisitantes);
 
-document.getElementById('btn-novo-visitante').addEventListener('click', function(){
+function montarFormVisitante(){
   var box = document.getElementById('form-novo-visitante');
-  box.hidden = !box.hidden;
-  if (box.hidden) return;
 
   var camposExtra = visitTipoSel === 'experimental'
     ? '<div class="field"><label>Aula / atividade</label><input class="inp" id="nv-ativ" list="ativ-list" placeholder="Musculação, Muay Thai...">'
@@ -1071,12 +1092,12 @@ document.getElementById('btn-novo-visitante').addEventListener('click', function
       + '<datalist id="aluno-list">' + alunosConhecidos().map(function(n){ return '<option value="' + escAttr(n) + '">'; }).join('') + '</datalist></div>';
 
   box.innerHTML =
-      '<div class="field"><label>Data</label><input type="date" id="nv-data" value="' + todayISO() + '"></div>'
+      '<div class="field"><label>Data</label><input type="date" class="inp" id="nv-data" value="' + todayISO() + '"></div>'
     + camposExtra
     + '<div class="field"><label>Nome</label><input class="inp" id="nv-nome"></div>'
     + '<div class="field"><label>Telefone</label><input class="inp" id="nv-tel" placeholder="(xx) 9xxxx-xxxx"></div>'
     + '<div class="aviso" id="nv-aviso" hidden></div>'
-    + '<button class="btn" id="nv-salvar">Cadastrar</button><span class="msg" id="nv-msg"></span>';
+    + '<button class="btn" id="nv-salvar">Cadastrar</button> <span class="msg" id="nv-msg"></span>';
 
   var confirmarOverride = false;
   function atualizarAvisoNv(){
@@ -1128,11 +1149,26 @@ document.getElementById('btn-novo-visitante').addEventListener('click', function
       return;
     }
     VISIT.push(r.data);
-    box.hidden = true;
+    montarFormVisitante();
+    var okMsg = document.getElementById('nv-msg'); if (okMsg) okMsg.textContent = '✓ ' + nome + ' cadastrado(a).';
     renderVisitantes();
   });
-});
+}
+montarFormVisitante();
 
+document.getElementById('lista-visitantes').addEventListener('click', function(e){
+  var a = e.target.closest ? e.target.closest('[data-wa-enviar]') : null;
+  if (!a) return;
+  var id = a.getAttribute('data-wa-enviar');
+  var v = VISIT.filter(function(x){ return x.id === id; })[0];
+  if (!v || v.mensagem_enviada) return;
+  v.mensagem_enviada = true;
+  sb.from('visitantes').update({ mensagem_enviada: true }).eq('id', id).then(function(r){
+    if (r && r.error){ v.mensagem_enviada = false; alert('Não consegui marcar como enviada: ' + (r.error.message || r.error.code)); }
+    renderVisitantes();
+  });
+  setTimeout(renderVisitantes, 300);
+});
 document.getElementById('lista-visitantes').addEventListener('change', async function(e){
   var checked = e.target.checked;
   var idMsg = e.target.getAttribute('data-msg-enviada');
@@ -1141,7 +1177,7 @@ document.getElementById('lista-visitantes').addEventListener('change', async fun
     await sb.from('visitantes').update({ mensagem_enviada: checked }).eq('id', idMsg);
     var v1 = VISIT.filter(function(x){ return x.id === idMsg; })[0];
     if (v1) v1.mensagem_enviada = checked;
-    atualizarResumoVisitantes();
+    renderVisitantes();
     return;
   }
   if (idAluno){
@@ -1434,6 +1470,7 @@ async function bootApp(){
   document.getElementById('tela-login').style.display = 'none';
   document.getElementById('app').style.display = '';
   await Promise.all([carregarNutri(), carregarVisit(), carregarValidade(), carregarSuplementos()]);
+  montarFormVisitante();
   renderRepasse(); renderAgendaMes(); renderVisitantes(); renderValidade(); renderFechamento();
 }
 function mostrarLogin(msg){
