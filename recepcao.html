@@ -305,14 +305,20 @@ function categoriaTipo(t){ t = String(t || ''); return t.indexOf('plano') === 0 
 var CATEGORIAS = [['plano','Plano'],['consulta','Consulta']];
 // Mantém o ciclo (1 = próximo atendimento com repasse, 2 = retorno sem repasse) ao trocar Plano <-> Consulta.
 function tipoComCategoria(tAtual, cat){ var n = /2$/.test(tAtual || '') ? '2' : '1'; return cat + n; }
-// Nota "último atendimento": o tipo alterna 1 -> 2 quando a consulta é realizada.
-function notaRepasse(p){
+// Status atual do paciente: o próximo atendimento (ou o deste agendamento) é com ou sem repasse.
+// Tipo 1 = com repasse; tipo 2 = retorno sem repasse. Ao marcar "veio", o tipo alterna,
+// então num atendimento já realizado (o último) o status dele é o oposto do tipo atual.
+function notaRepasse(p, a){
   var cat = categoriaTipo(p.tipo);
   if (cat === 'outros') return '<span class="tag mini-nota">tipo não definido</span>';
-  if (/2$/.test(p.tipo)) return '<span class="tag ok mini-nota" title="O último atendimento teve repasse ao nutricionista; o próximo é retorno, sem repasse">últ.: com repasse</span>';
-  var feito = AGEND.some(function(a){ return a.paciente_id === p.id && a.status === 'realizado'; });
-  return feito ? '<span class="tag warn mini-nota" title="O último atendimento foi retorno, sem repasse; o próximo tem repasse">últ.: sem repasse</span>'
-               : '<span class="tag mini-nota" title="Ainda sem atendimento realizado; o primeiro tem repasse">1º atendimento</span>';
+  var com = /1$/.test(p.tipo);
+  if (a && a.status === 'realizado'){
+    var ult = AGEND.filter(function(x){ return x.paciente_id === p.id && x.status === 'realizado'; })
+      .sort(function(x,y){ return (x.data+(x.hora||'')).localeCompare(y.data+(y.hora||'')); }).pop();
+    if (ult && ult.id === a.id) com = !com;
+  }
+  return com ? '<span class="tag ok mini-nota" title="Atendimento com repasse ao nutricionista">com repasse</span>'
+             : '<span class="tag warn mini-nota" title="Retorno: atendimento sem repasse">sem repasse</span>';
 }
 function proximoTipo(t){
   if (t === 'plano1') return 'plano2';
@@ -689,7 +695,7 @@ function renderAgendaMes(){
             + '<button class="icon-link" data-toggle="editar" data-pac="' + p.id + '" title="Editar">✏️</button> '
             + '<b>' + horaTxt + '</b> - ' + esc(nomeCurto(p.nome))
             + (wa ? ' <a class="icon-link wa" href="' + wa + '" target="_blank" rel="noopener" title="Confirmar WhatsApp">💬</a>' : '')
-            + notaRepasse(p)
+            + notaRepasse(p, a)
             + '</div>'
             + confirmacaoHtml(a);
           if (vistos[p.id] === o.total){
