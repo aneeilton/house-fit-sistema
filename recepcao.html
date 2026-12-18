@@ -346,15 +346,19 @@ function waLink(phoneRaw, msg){
   var d = digits(phoneRaw);
   if (!d) return null;
   if (d.length <= 11) d = '55' + d;
-  return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
+  // api.whatsapp.com/send preserva os emojis no WhatsApp do computador (o wa.me trocava por "�").
+  return 'https://api.whatsapp.com/send?phone=' + d + '&text=' + encodeURIComponent(msg);
 }
 // Mesma pesquisa de satisfação do app (QR code); "o" marca de onde veio a resposta.
 function linkPesquisa(origem){ return 'https://house-fit-sistema.vercel.app/pesquisa.html?o=' + origem; }
 function msgExperimental(nome){
   var primeiro = String(nome||'').trim().split(/\s+/)[0] || '';
-  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Obrigado por fazer sua aula experimental com a gente!\n'
-    + 'Conta pra gente como foi a sua experiência? É rapidinho, menos de 1 minuto:\n' + linkPesquisa('experimental') + '\n'
-    + 'E se quiser saber como fica pra se tornar aluno(a), é só responder aqui 😊';
+  return 'Oi, ' + primeiro + '! Aqui é da House Fit 🏋️‍♂️🧡\n\n'
+    + 'Obrigado por fazer sua aula experimental com a gente!\n\n'
+    + 'Conta pra gente como foi a sua experiência?\n'
+    + 'É rapidinho, menos de 1 minuto:\n'
+    + linkPesquisa('experimental') + '\n\n'
+    + 'E se quiser saber como fica pra se tornar aluno(a), é só responder aqui. 🧡';
 }
 var DIAS_SEMANA_MSG = [
   {n:'domingo', prox:'próximo'},
@@ -380,9 +384,12 @@ function msgConfirmacaoNutri(paciente, ag, nutriNome){
 function msgConvidado(nome, alunoNome){
   var primeiro = String(nome||'').trim().split(/\s+/)[0] || '';
   var alunoPrimeiro = String(alunoNome||'').trim().split(/\s+/)[0] || 'nosso aluno';
-  return 'Oi ' + primeiro + '! Aqui é da House Fit 💪 Que bom ter você aqui como convidado(a) do(a) ' + alunoPrimeiro + '!\n'
-    + 'Conta pra gente como foi a sua experiência? É rapidinho, menos de 1 minuto:\n' + linkPesquisa('convidado') + '\n'
-    + 'E se quiser conhecer nossos planos, é só responder aqui 😊';
+  return 'Oi, ' + primeiro + '! Aqui é da House Fit 🏋️‍♂️🧡\n\n'
+    + 'Que bom ter você aqui como convidado(a) do(a) ' + alunoPrimeiro + '!\n\n'
+    + 'Conta pra gente como foi a sua experiência?\n'
+    + 'É rapidinho, menos de 1 minuto:\n'
+    + linkPesquisa('convidado') + '\n\n'
+    + 'E se quiser conhecer nossos planos, é só responder aqui. 🧡';
 }
 
 function popularMeses(sel, atual, onChange){
