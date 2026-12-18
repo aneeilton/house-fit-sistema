@@ -92,6 +92,9 @@
   .tag{font-size:11px;padding:3px 9px;border-radius:999px;background:var(--page);color:var(--text2);border:1px solid var(--grid);white-space:nowrap}
   .tag.ok{background:color-mix(in srgb, var(--good) 15%, transparent);color:var(--good);border-color:transparent}
   .tag.off{background:color-mix(in srgb, var(--bad) 15%, transparent);color:var(--bad);border-color:transparent}
+  .tag.mini-nota{font-size:10.5px;padding:1px 7px;margin-left:4px;vertical-align:1px;text-transform:none;letter-spacing:0;font-weight:600}
+  .grupo-tipo{font-size:11.5px;font-weight:700;color:var(--text2);margin:10px 4px 6px;display:flex;gap:6px;align-items:center}
+  .grupo-tipo:first-of-type{margin-top:4px}
   .tag.warn{background:color-mix(in srgb, var(--warn) 15%, transparent);color:var(--warn);border-color:transparent}
 
   .icon-link{background:none;border:0;cursor:pointer;font-size:13px;padding:1px 3px;line-height:1;margin-right:1px;text-decoration:none;display:inline-block}
@@ -284,6 +287,19 @@ var TIPOS = [['plano1','Plano 1'],['plano2','Plano 2'],['consulta1','Consulta 1'
 var TIPOS_REPASSE = ['plano1','consulta1'];   // mês em que a academia repassa ao nutricionista
 var TIPOS_RETORNO = ['plano2','consulta2'];   // retorno do paciente — sem repasse
 function tipoLabel(t){ var m = TIPOS.filter(function(x){ return x[0]===t; })[0]; return m ? m[1] : (t || '—'); }
+function categoriaTipo(t){ t = String(t || ''); return t.indexOf('plano') === 0 ? 'plano' : (t.indexOf('consulta') === 0 ? 'consulta' : 'outros'); }
+var CATEGORIAS = [['plano','Plano'],['consulta','Consulta']];
+// Mantém o ciclo (1 = próximo atendimento com repasse, 2 = retorno sem repasse) ao trocar Plano <-> Consulta.
+function tipoComCategoria(tAtual, cat){ var n = /2$/.test(tAtual || '') ? '2' : '1'; return cat + n; }
+// Nota "último atendimento": o tipo alterna 1 -> 2 quando a consulta é realizada.
+function notaRepasse(p){
+  var cat = categoriaTipo(p.tipo);
+  if (cat === 'outros') return '<span class="tag mini-nota">tipo não definido</span>';
+  if (/2$/.test(p.tipo)) return '<span class="tag ok mini-nota" title="O último atendimento teve repasse ao nutricionista; o próximo é retorno, sem repasse">últ.: com repasse</span>';
+  var feito = AGEND.some(function(a){ return a.paciente_id === p.id && a.status === 'realizado'; });
+  return feito ? '<span class="tag warn mini-nota" title="O último atendimento foi retorno, sem repasse; o próximo tem repasse">últ.: sem repasse</span>'
+               : '<span class="tag mini-nota" title="Ainda sem atendimento realizado; o primeiro tem repasse">1º atendimento</span>';
+}
 function proximoTipo(t){
   if (t === 'plano1') return 'plano2';
   if (t === 'plano2') return 'plano1';
@@ -492,12 +508,12 @@ function renderRepasse(){
   var nome = nutriSel === 'mario' ? 'Dr. Mário' : 'Dra. Tomázia';
   var lista = repasseDoMes(nutriSel, nutriMesSel);
   var h = '<h3>Repasse devido — ' + nome + '</h3>';
-  h += '<div class="cardsub">Pacientes Plano 1 / Consulta 1 com consulta já realizada em ' + mesLabel(nutriMesSel) + ' — é quando a academia repassa ao nutricionista.</div>';
+  h += '<div class="cardsub">Pacientes de Plano ou Consulta com atendimento realizado em ' + mesLabel(nutriMesSel) + ' que tem repasse ao nutricionista (o retorno seguinte não tem).</div>';
   if (!lista.length){
     h += '<div class="vazio">Nenhum repasse devido neste mês ainda.</div>';
   } else {
     lista.forEach(function(x){
-      h += '<div class="row"><span class="rowtxt"><b>' + esc(x.p.nome) + '</b> <span class="muted">· ' + tipoLabel(x.p.tipo) + '</span></span>'
+      h += '<div class="row"><span class="rowtxt"><b>' + esc(x.p.nome) + '</b> <span class="muted">· ' + (categoriaTipo(x.p.tipo) === 'plano' ? 'Plano' : 'Consulta') + '</span></span>'
          + '<span class="tag ok">' + x.ags.length + ' realizada' + (x.ags.length > 1 ? 's' : '') + '</span></div>';
     });
   }
@@ -511,9 +527,16 @@ function formAgendarHtml(p, naoAgendouAtual, ym){
   var doMes = AGEND.filter(function(a){ return a.paciente_id === p.id && a.status !== 'recusou' && String(a.data).slice(0,7) === ym; })
     .sort(function(a,b){ return (a.data+(a.hora||'')).localeCompare(b.data+(b.hora||'')); });
   var h = '';
-  h += '<div class="field"><label>Tipo neste ciclo</label><select class="mini-sel" data-tipo-paciente="' + p.id + '">'
-    + TIPOS.map(function(t){ return '<option value="'+t[0]+'"'+(p.tipo===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')
-    + '</select></div>';
+  var catP = categoriaTipo(p.tipo);
+  if (catP === 'outros'){
+    h += '<div class="field"><label>Tipo (definir)</label><select class="mini-sel" data-tipo-paciente="' + p.id + '"><option value="outros" selected>Escolha…</option>'
+      + CATEGORIAS.map(function(c){ return '<option value="'+c[0]+'1">'+c[1]+'</option>'; }).join('') + '</select></div>';
+  } else {
+    h += '<div class="field"><label>Próximo atendimento (' + (catP === 'plano' ? 'Plano' : 'Consulta') + ')</label><select class="mini-sel" data-tipo-paciente="' + p.id + '">'
+      + '<option value="' + catP + '1"' + (/1$/.test(p.tipo) ? ' selected' : '') + '>com repasse</option>'
+      + '<option value="' + catP + '2"' + (/2$/.test(p.tipo) ? ' selected' : '') + '>retorno, sem repasse</option>'
+      + '</select></div>';
+  }
   if (doMes.length){
     h += '<div class="rowsub">Agendamentos do mês</div>';
     doMes.forEach(function(a){
@@ -535,12 +558,17 @@ function formAgendarHtml(p, naoAgendouAtual, ym){
 function formEditarHtml(p){
   return '<div class="field"><label>Nome</label><input class="inp" id="ed-nome-' + p.id + '" value="' + escAttr(p.nome) + '"></div>'
     + '<div class="field"><label>Telefone</label><input class="inp" id="ed-tel-' + p.id + '" value="' + escAttr(p.telefone||'') + '"></div>'
+    + '<div class="field"><label>Tipo</label><select id="ed-cat-' + p.id + '">'
+    + (categoriaTipo(p.tipo) === 'outros' ? '<option value="outros" selected>Escolha…</option>' : '')
+    + CATEGORIAS.map(function(c){ return '<option value="'+c[0]+'"'+(categoriaTipo(p.tipo)===c[0]?' selected':'')+'>'+c[1]+'</option>'; }).join('')
+    + '</select></div>'
     + '<label class="chk"><input type="checkbox" id="ed-ativo-' + p.id + '"' + (p.ativo !== false ? ' checked' : '') + '> Ativo</label>'
     + '<div class="acoes"><button class="btn" data-salvar-paciente="' + p.id + '">Salvar</button>'
     + '<button class="btn-outline danger" data-arquivar-paciente="' + p.id + '">' + (p.ativo !== false ? 'Arquivar' : 'Reativar') + '</button></div>';
 }
 
 /* ---------------- NUTRICIONISTA: agenda visual do mês ---------------- */
+var GRUPOS_TIPO = [['plano','Plano'],['consulta','Consulta'],['outros','Sem tipo definido']];
 var PARTICULAS_NOME = ['de', 'da', 'do', 'dos', 'das'];
 // Nome + primeiro sobrenome, cortando sobrenomes extras — pra caber no bloco do dia.
 function nomeCurto(nomeCompleto){
@@ -585,8 +613,14 @@ function renderAgendaMes(){
     if (!ocorrencias.length){
       h += '<div class="vazio">Nenhum paciente agendado ainda neste mês.</div>';
     } else {
-      var vistos = {}, porDia = {}, ordemDias = [];
-      ocorrencias.forEach(function(o){
+      var vistos = {};
+      GRUPOS_TIPO.forEach(function(g){
+      var ocG = ocorrencias.filter(function(o){ return categoriaTipo(o.p.tipo) === g[0]; });
+      if (!ocG.length) return;
+      var nPacG = {}; ocG.forEach(function(o){ nPacG[o.p.id] = 1; });
+      h += '<div class="grupo-tipo">' + g[1] + ' <span class="muted">(' + Object.keys(nPacG).length + ')</span></div>';
+      var porDia = {}, ordemDias = [];
+      ocG.forEach(function(o){
         if (!porDia[o.a.data]){ porDia[o.a.data] = []; ordemDias.push(o.a.data); }
         porDia[o.a.data].push(o);
       });
@@ -603,6 +637,7 @@ function renderAgendaMes(){
             + '<button class="icon-link" data-toggle="editar" data-pac="' + p.id + '" title="Editar">✏️</button> '
             + '<b>' + horaTxt + '</b> - ' + esc(nomeCurto(p.nome))
             + (wa ? ' <a class="icon-link wa" href="' + wa + '" target="_blank" rel="noopener" title="Confirmar WhatsApp">💬</a>' : '')
+            + notaRepasse(p)
             + '</div>';
           if (vistos[p.id] === o.total){
             var ex = pacExpand[p.id] || {};
@@ -613,6 +648,7 @@ function renderAgendaMes(){
         h += '</div>';
       });
       h += '</div>';
+      });
     }
     h += '</div>';
 
@@ -622,14 +658,20 @@ function renderAgendaMes(){
     if (!semAgenda.length){
       h += '<div class="vazio">Todo mundo já tem agendamento neste mês.</div>';
     } else {
-      semAgenda.forEach(function(item){
-        var p = item.p, ex = pacExpand[p.id] || {};
-        h += '<div class="row"><span class="rowtxt">'
-          + '<button class="icon-link" data-toggle="agendar" data-pac="' + p.id + '" title="Agendar">📅</button>'
-          + '<button class="icon-link" data-toggle="editar" data-pac="' + p.id + '" title="Editar">✏️</button> '
-          + esc(p.nome) + '</span></div>';
-        if (ex.agendar) h += '<div class="subform">' + formAgendarHtml(p, item.off, nutriMesSel) + '</div>';
-        if (ex.editar) h += '<div class="subform">' + formEditarHtml(p) + '</div>';
+      GRUPOS_TIPO.forEach(function(g){
+        var doGrupo = semAgenda.filter(function(item){ return categoriaTipo(item.p.tipo) === g[0]; });
+        if (!doGrupo.length) return;
+        h += '<div class="grupo-tipo">' + g[1] + ' <span class="muted">(' + doGrupo.length + ')</span></div>';
+        doGrupo.forEach(function(item){
+          var p = item.p, ex = pacExpand[p.id] || {};
+          h += '<div class="row"><span class="rowtxt">'
+            + '<button class="icon-link" data-toggle="agendar" data-pac="' + p.id + '" title="Agendar">📅</button>'
+            + '<button class="icon-link" data-toggle="editar" data-pac="' + p.id + '" title="Editar">✏️</button> '
+            + esc(p.nome) + (item.off ? ' <span class="tag off mini-nota">não quis agendar</span>' : '') + '</span>'
+            + notaRepasse(p) + '</div>';
+          if (ex.agendar) h += '<div class="subform">' + formAgendarHtml(p, item.off, nutriMesSel) + '</div>';
+          if (ex.editar) h += '<div class="subform">' + formEditarHtml(p) + '</div>';
+        });
       });
     }
     h += '</div>';
@@ -699,7 +741,7 @@ document.getElementById('btn-novo-paciente').addEventListener('click', function(
   box.innerHTML =
       '<div class="field"><label>Nome</label><input class="inp" id="np-nome"></div>'
     + '<div class="field"><label>Telefone</label><input class="inp" id="np-tel" placeholder="(xx) 9xxxx-xxxx"></div>'
-    + '<div class="field"><label>Tipo</label><select id="np-tipo">' + TIPOS.map(function(t){ return '<option value="'+t[0]+'">'+t[1]+'</option>'; }).join('') + '</select></div>'
+    + '<div class="field"><label>Tipo</label><select id="np-tipo">' + CATEGORIAS.map(function(c){ return '<option value="'+c[0]+'1">'+c[1]+'</option>'; }).join('') + '</select></div>'
     + '<button class="btn" id="np-salvar">Cadastrar paciente</button><span class="msg" id="np-msg"></span>';
   document.getElementById('np-salvar').addEventListener('click', async function(){
     var nome = document.getElementById('np-nome').value.trim();
@@ -788,6 +830,9 @@ async function onPacienteAreaClick(e){
     var ativo = document.getElementById('ed-ativo-' + v).checked;
     t.disabled = true;
     var patch = { nome: nome, telefone: tel || null, ativo: ativo };
+    var catSel = document.getElementById('ed-cat-' + v).value;
+    var pAtual = PACIENTES.filter(function(x){ return x.id === v; })[0];
+    if (catSel !== 'outros' && pAtual && categoriaTipo(pAtual.tipo) !== catSel) patch.tipo = tipoComCategoria(pAtual.tipo, catSel);
     var r = await sb.from('nutri_pacientes').update(patch).eq('id', v);
     t.disabled = false;
     if (r.error){ alert('Não consegui salvar.'); return; }
@@ -842,18 +887,39 @@ document.getElementById('card-agenda-mes').addEventListener('change', async func
 });
 
 /* ---------------- VISITANTES: regras ---------------- */
-function jaFezExperimentalNoMes(nome, telefone, ym){
-  var nn = normaliza(nome), td = digits(telefone);
+var DIAS_EXPERIMENTAL = 60, LIMITE_CONVIDADOS = 2;
+function mesmaPessoa(v, nome, telefone){
+  var td = digits(telefone), vd = digits(v.telefone);
+  if (td && vd && td.slice(-8) === vd.slice(-8)) return true;
+  return !!nome && normaliza(v.nome) === normaliza(nome);
+}
+// Experimentais da mesma pessoa nos 60 dias antes (e até) da data informada.
+function experimentaisRecentes(nome, telefone, dataISO, ref){
   return VISIT.filter(function(v){
-    if (v.tipo !== 'experimental' || String(v.data).slice(0,7) !== ym) return false;
-    if (td && digits(v.telefone) === td) return true;
-    if (!td && normaliza(v.nome) === nn) return true;
-    return false;
-  });
+    if (v.tipo !== 'experimental' || (ref && v.id === ref.id)) return false;
+    var d = diasEntre(String(v.data).slice(0,10), dataISO);
+    if (d < 0 || d > DIAS_EXPERIMENTAL) return false;
+    if (d === 0 && ref && String(v.criado_em || '') >= String(ref.criado_em || '')) return false;
+    return mesmaPessoa(v, nome, telefone);
+  }).sort(function(a,b){ return String(b.data).localeCompare(String(a.data)); });
 }
 function convidadosDoAlunoNoMes(alunoNome, ym){
   var na = normaliza(alunoNome);
-  return VISIT.filter(function(v){ return v.tipo === 'convidado' && normaliza(v.aluno_convite) === na && String(v.data).slice(0,7) === ym; });
+  return VISIT.filter(function(v){ return v.tipo === 'convidado' && normaliza(v.aluno_convite) === na && String(v.data).slice(0,7) === ym; })
+    .sort(function(a,b){ return String(a.data).localeCompare(String(b.data)) || String(a.criado_em||'').localeCompare(String(b.criado_em||'')); });
+}
+function avisoVisitante(tipo, dataISO, nome, tel, aluno){
+  if (!dataISO) return '';
+  if (tipo === 'experimental'){
+    if (!nome && !digits(tel)) return '';
+    var dup = experimentaisRecentes(nome, tel, dataISO, null);
+    if (!dup.length) return '';
+    return '⚠ ' + (nome || dup[0].nome) + ' já fez aula experimental em ' + fmtDataBR(dup[0].data) + ' (' + diasEntre(String(dup[0].data).slice(0,10), dataISO) + ' dias atrás). A regra é uma experimental a cada ' + DIAS_EXPERIMENTAL + ' dias.';
+  }
+  if (!aluno) return '';
+  var ym = dataISO.slice(0,7), ja = convidadosDoAlunoNoMes(aluno, ym);
+  if (ja.length < LIMITE_CONVIDADOS) return '';
+  return '⚠ ' + aluno + ' já trouxe ' + ja.length + ' convidado' + (ja.length > 1 ? 's' : '') + ' em ' + mesLabel(ym) + ' (o permitido é ' + LIMITE_CONVIDADOS + '): ' + ja.map(function(x){ return x.nome; }).join(', ') + '.';
 }
 function alunosConhecidos(){
   var set = {};
@@ -884,10 +950,11 @@ function renderVisitantes(){
 
   if (!lista.length){ box.innerHTML = '<div class="vazio">Nenhum cadastro em ' + mesLabel(visitMesSel) + '.</div>'; return; }
 
-  function linhaHtml(v, ocultarAlunoConvite){
+  function linhaHtml(v, ocultarAlunoConvite, tagExtra){
     var wa = waLink(v.telefone, visitTipoSel === 'experimental' ? msgExperimental(v.nome) : msgConvidado(v.nome, v.aluno_convite));
     var h = '<div class="row visit-row">';
     h += '<span class="rowtxt"><b>' + fmtDataBR(v.data) + '</b> <span class="muted">·</span> ' + esc(v.nome) + (v.aluno_convite && !ocultarAlunoConvite ? '<span class="muted"> · trazido por ' + esc(v.aluno_convite) + '</span>' : '')
+       + (tagExtra || '')
        + (v.telefone ? '<br><span class="muted">' + esc(v.telefone) + '</span>' : '') + '</span>';
     h += '<span class="acoes">';
     h += '<label class="mini-chk"><input type="checkbox" data-msg-enviada="' + v.id + '"' + (v.mensagem_enviada ? ' checked' : '') + '> msg enviada</label>';
@@ -903,15 +970,26 @@ function renderVisitantes(){
     lista.forEach(function(v){ var k = v.atividade || 'Outros'; (porAtividade[k] = porAtividade[k] || []).push(v); });
     Object.keys(porAtividade).sort().forEach(function(k){
       h += '<div class="subcard"><div class="subcard-h">' + esc(k) + ' <span class="muted">(' + porAtividade[k].length + ')</span></div>';
-      h += porAtividade[k].map(function(v){ return linhaHtml(v, false); }).join('');
+      h += porAtividade[k].map(function(v){
+        var ant = experimentaisRecentes(v.nome, v.telefone, String(v.data).slice(0,10), v);
+        var tag = ant.length ? ' <span class="tag off mini-nota" title="Fez experimental em ' + fmtDataBR(ant[0].data) + '">⚠ repetiu: já fez em ' + fmtDataBR(ant[0].data).slice(0,5) + '</span>' : '';
+        return linhaHtml(v, false, tag);
+      }).join('');
       h += '</div>';
     });
   } else {
     var porAluno = {};
     lista.forEach(function(v){ var k = v.aluno_convite || 'Sem aluno informado'; (porAluno[k] = porAluno[k] || []).push(v); });
     Object.keys(porAluno).sort().forEach(function(k){
-      h += '<div class="subcard"><div class="subcard-h">' + esc(k) + ' <span class="muted">(' + porAluno[k].length + ')</span></div>';
-      h += porAluno[k].map(function(v){ return linhaHtml(v, true); }).join('');
+      var doMesAluno = k === 'Sem aluno informado' ? [] : convidadosDoAlunoNoMes(k, visitMesSel);
+      var acima = doMesAluno.length > LIMITE_CONVIDADOS;
+      h += '<div class="subcard"><div class="subcard-h">' + esc(k) + ' <span class="muted">(' + porAluno[k].length + ')</span>'
+        + (acima ? ' <span class="tag off mini-nota">⚠ ' + doMesAluno.length + ' convidados — permitido ' + LIMITE_CONVIDADOS + '</span>' : '') + '</div>';
+      h += porAluno[k].map(function(v){
+        var pos = doMesAluno.indexOf(v) + 1;
+        var tag = pos > LIMITE_CONVIDADOS ? ' <span class="tag off mini-nota">' + pos + 'º no mês — acima do limite</span>' : '';
+        return linhaHtml(v, true, tag);
+      }).join('');
       h += '</div>';
     });
   }
@@ -948,6 +1026,18 @@ document.getElementById('btn-novo-visitante').addEventListener('click', function
     + '<button class="btn" id="nv-salvar">Cadastrar</button><span class="msg" id="nv-msg"></span>';
 
   var confirmarOverride = false;
+  function atualizarAvisoNv(){
+    var alunoEl = document.getElementById('nv-aluno');
+    var txt = avisoVisitante(visitTipoSel, document.getElementById('nv-data').value, document.getElementById('nv-nome').value.trim(),
+      document.getElementById('nv-tel').value.trim(), alunoEl ? alunoEl.value.trim() : '');
+    var av = document.getElementById('nv-aviso');
+    av.hidden = !txt; av.textContent = txt;
+    confirmarOverride = false;
+  }
+  ['nv-data','nv-nome','nv-tel','nv-aluno'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el){ el.addEventListener('input', atualizarAvisoNv); el.addEventListener('change', atualizarAvisoNv); }
+  });
   document.getElementById('nv-salvar').addEventListener('click', async function(){
     var btn = this;
     var data = document.getElementById('nv-data').value;
@@ -957,25 +1047,17 @@ document.getElementById('btn-novo-visitante').addEventListener('click', function
     var ym = data.slice(0,7);
     var avisoBox = document.getElementById('nv-aviso');
 
-    if (visitTipoSel === 'experimental'){
-      var dup = jaFezExperimentalNoMes(nome, tel, ym);
-      if (dup.length && !confirmarOverride){
-        avisoBox.hidden = false;
-        avisoBox.textContent = '⚠ ' + nome + ' já fez aula experimental em ' + fmtDataBR(dup[0].data) + ' esse mês. Clique em Cadastrar de novo para confirmar mesmo assim.';
-        confirmarOverride = true;
-        return;
-      }
-    } else {
-      var alunoEl = document.getElementById('nv-aluno');
-      var alunoNome = alunoEl.value.trim();
+    var alunoNome = '';
+    if (visitTipoSel === 'convidado'){
+      alunoNome = document.getElementById('nv-aluno').value.trim();
       if (!alunoNome){ document.getElementById('nv-msg').textContent = 'Informe o nome do aluno que convidou.'; return; }
-      var jaTem = convidadosDoAlunoNoMes(alunoNome, ym);
-      if (jaTem.length >= 2 && !confirmarOverride){
-        avisoBox.hidden = false;
-        avisoBox.textContent = '⚠ ' + alunoNome + ' já trouxe ' + jaTem.length + ' convidado(s) em ' + mesLabel(ym) + ' (limite é 2): ' + jaTem.map(function(x){ return x.nome; }).join(', ') + '. Clique em Cadastrar de novo para confirmar mesmo assim.';
-        confirmarOverride = true;
-        return;
-      }
+    }
+    var avisoTxt = avisoVisitante(visitTipoSel, data, nome, tel, alunoNome);
+    if (avisoTxt && !confirmarOverride){
+      avisoBox.hidden = false;
+      avisoBox.textContent = avisoTxt + ' Clique em Cadastrar de novo para confirmar mesmo assim.';
+      confirmarOverride = true;
+      return;
     }
 
     btn.disabled = true;
