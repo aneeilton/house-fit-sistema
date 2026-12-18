@@ -115,6 +115,15 @@
   .pend-box.ok .pend-h{color:var(--good);margin:0}
   .pend-n{background:#FF6E01;color:#1A1A1A;border-radius:999px;min-width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;padding:0 7px}
   .env-h{font-size:13.5px;font-weight:700;color:var(--good);margin:16px 2px 8px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)}
+  .vrow{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 64px;align-items:center;gap:8px;padding:7px 2px;font-size:13px;border-top:1px solid rgba(0,0,0,.07)}
+  .vrow:first-of-type{border-top:0}
+  .vrow-d{font-weight:700;font-variant-numeric:tabular-nums;color:var(--text2);font-size:12px}
+  .vrow-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .vrow-n b{font-weight:600}
+  .vrow .mini-chk{white-space:nowrap}
+  .vrow-tag{margin:0 5px 0 0}
+  .vrow-bt{justify-content:center;padding:4px 0;font-size:11px}
+  .vrow-sem{font-size:10.5px;color:var(--muted);text-align:center}
   .tag.warn{background:color-mix(in srgb, var(--warn) 15%, transparent);color:var(--warn);border-color:transparent}
 
   .icon-link{background:none;border:0;cursor:pointer;font-size:13px;padding:1px 3px;line-height:1;margin-right:1px;text-decoration:none;display:inline-block}
@@ -1016,16 +1025,16 @@ function renderVisitantes(){
 
   function linhaHtml(v, ocultarAlunoConvite, tagExtra){
     var wa = waLink(v.telefone, visitTipoSel === 'experimental' ? msgExperimental(v.nome) : msgConvidado(v.nome, v.aluno_convite));
-    var h = '<div class="row visit-row">';
-    h += '<span class="rowtxt"><b>' + fmtDataBR(v.data) + '</b> <span class="muted">·</span> ' + esc(v.nome) + (v.aluno_convite && !ocultarAlunoConvite ? '<span class="muted"> · trazido por ' + esc(v.aluno_convite) + '</span>' : '')
-       + (tagExtra || '')
-       + (v.telefone ? '<br><span class="muted">' + esc(v.telefone) + '</span>' : '') + '</span>';
-    h += '<span class="acoes">';
-    h += '<label class="mini-chk"><input type="checkbox" data-msg-enviada="' + v.id + '"' + (v.mensagem_enviada ? ' checked' : '') + '> msg enviada</label>';
-    h += '<label class="mini-chk"><input type="checkbox" data-virou-aluno="' + v.id + '"' + (v.virou_aluno ? ' checked' : '') + '> virou aluno</label>';
-    if (wa) h += '<a class="mini wa" href="' + wa + '" target="_blank" rel="noopener" data-wa-enviar="' + v.id + '">' + (v.mensagem_enviada ? 'Reenviar pesquisa' : 'Enviar pesquisa') + '</a>';
-    else if (!v.mensagem_enviada) h += '<span class="tag mini-nota">sem telefone</span>';
-    h += '</span></div>';
+    var extra = (v.aluno_convite && !ocultarAlunoConvite ? ' · ' + v.aluno_convite : '') + (v.telefone ? ' · ' + v.telefone : '');
+    var h = '<div class="vrow" title="' + escAttr(v.nome + extra) + '">';
+    h += '<span class="vrow-d">' + fmtDataBR(v.data).slice(0,5) + '</span>';
+    h += '<span class="vrow-n">' + (tagExtra || '') + '<b>' + esc(v.nome) + '</b>'
+       + (v.aluno_convite && !ocultarAlunoConvite ? '<span class="muted"> · ' + esc(v.aluno_convite) + '</span>' : '') + '</span>';
+    h += '<label class="mini-chk" title="Mensagem enviada"><input type="checkbox" data-msg-enviada="' + v.id + '"' + (v.mensagem_enviada ? ' checked' : '') + '>enviada</label>';
+    h += '<label class="mini-chk" title="Virou aluno"><input type="checkbox" data-virou-aluno="' + v.id + '"' + (v.virou_aluno ? ' checked' : '') + '>aluno</label>';
+    if (wa) h += '<a class="mini wa vrow-bt" href="' + wa + '" target="_blank" rel="noopener" data-wa-enviar="' + v.id + '">' + (v.mensagem_enviada ? 'Reenviar' : 'Enviar') + '</a>';
+    else h += '<span class="vrow-bt vrow-sem">sem tel.</span>';
+    h += '</div>';
     return h;
   }
 
@@ -1035,10 +1044,9 @@ function renderVisitantes(){
   h += '<div class="pend-box' + (pendentes.length ? '' : ' ok') + '"><div class="pend-h">'
     + (pendentes.length ? '<span class="pend-n">' + pendentes.length + '</span> aguardando a pesquisa de experiência' : '✓ Pesquisa enviada para todos deste mês') + '</div>';
   if (pendentes.length){
-    h += '<div class="cardsub" style="margin:0 0 6px">Toque em <b>Enviar pesquisa</b>: abre o WhatsApp com a mensagem e o link, e já marca como enviada.</div>';
+    h += '<div class="cardsub" style="margin:0 0 6px">Toque em <b>Enviar</b>: abre o WhatsApp com a mensagem e o link, e já marca como enviada.</div>';
     h += pendentes.map(function(v){
-      var tagP = visitTipoSel === 'convidado' && v.aluno_convite ? '' : (v.atividade ? ' <span class="muted">· ' + esc(v.atividade) + '</span>' : '');
-      return linhaHtml(v, false, tagP);
+      return linhaHtml(v, false, '');
     }).join('');
   }
   var enviados = lista.filter(function(v){ return v.mensagem_enviada; });
@@ -1051,7 +1059,7 @@ function renderVisitantes(){
       h += '<div class="subcard"><div class="subcard-h">' + esc(k) + ' <span class="muted">(' + porAtividade[k].length + ')</span></div>';
       h += porAtividade[k].map(function(v){
         var ant = experimentaisRecentes(v.nome, v.telefone, String(v.data).slice(0,10), v);
-        var tag = ant.length ? ' <span class="tag off mini-nota" title="Fez experimental em ' + fmtDataBR(ant[0].data) + '">⚠ repetiu: já fez em ' + fmtDataBR(ant[0].data).slice(0,5) + '</span>' : '';
+        var tag = ant.length ? '<span class="tag off mini-nota vrow-tag" title="Já fez experimental em ' + fmtDataBR(ant[0].data) + '">⚠ repetiu</span>' : '';
         return linhaHtml(v, false, tag);
       }).join('');
       h += '</div>';
@@ -1066,7 +1074,7 @@ function renderVisitantes(){
         + (acima ? ' <span class="tag off mini-nota">⚠ ' + doMesAluno.length + ' convidados — permitido ' + LIMITE_CONVIDADOS + '</span>' : '') + '</div>';
       h += porAluno[k].map(function(v){
         var pos = doMesAluno.indexOf(v) + 1;
-        var tag = pos > LIMITE_CONVIDADOS ? ' <span class="tag off mini-nota">' + pos + 'º no mês — acima do limite</span>' : '';
+        var tag = pos > LIMITE_CONVIDADOS ? '<span class="tag off mini-nota vrow-tag" title="' + pos + 'º convidado no mês — acima do limite">⚠ ' + pos + 'º</span>' : '';
         return linhaHtml(v, true, tag);
       }).join('');
       h += '</div>';
