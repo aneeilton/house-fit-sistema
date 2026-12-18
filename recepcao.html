@@ -95,6 +95,12 @@
   .tag.mini-nota{font-size:10.5px;padding:1px 7px;margin-left:4px;vertical-align:1px;text-transform:none;letter-spacing:0;font-weight:600}
   .grupo-tipo{font-size:11.5px;font-weight:700;color:var(--text2);margin:10px 4px 6px;display:flex;gap:6px;align-items:center}
   .grupo-tipo:first-of-type{margin-top:4px}
+  .conf-bt{border:1px solid var(--grid);background:#fff;border-radius:999px;font:inherit;font-size:11px;font-weight:600;padding:2px 8px;margin-left:4px;cursor:pointer;vertical-align:1px}
+  .conf-bt.sim{color:var(--good)}
+  .conf-bt.nao{color:var(--bad)}
+  .conf-linha{padding:0 0 4px 40px;white-space:nowrap}
+  .conf-linha .conf-bt:first-child,.conf-linha .tag:first-child{margin-left:0}
+  .conf-desf{background:none;border:0;color:var(--text2);font-size:10.5px;text-decoration:underline;cursor:pointer;padding:0 2px}
   .tag.warn{background:color-mix(in srgb, var(--warn) 15%, transparent);color:var(--warn);border-color:transparent}
 
   .icon-link{background:none;border:0;cursor:pointer;font-size:13px;padding:1px 3px;line-height:1;margin-right:1px;text-decoration:none;display:inline-block}
@@ -497,8 +503,15 @@ function proximoAgendamento(pacId){
     .sort(function(a,b){ return (a.data+(a.hora||'')).localeCompare(b.data+(b.hora||'')); })[0] || null;
 }
 function repasseDoMes(nutri, ym){
-  return PACIENTES.filter(function(p){ return p.nutricionista === nutri && p.ativo !== false && TIPOS_REPASSE.indexOf(p.tipo) > -1; })
-    .map(function(p){ return { p: p, ags: agendamentosDoMes(p.id, ym).filter(function(a){ return a.status === 'realizado'; }) }; })
+  // Ao marcar "realizado" o tipo vira 2 (retorno). Então o atendimento com repasse é o último
+  // realizado de quem hoje está como Plano 2 / Consulta 2, se ele caiu neste mês.
+  return PACIENTES.filter(function(p){ return p.nutricionista === nutri && p.ativo !== false && TIPOS_RETORNO.indexOf(p.tipo) > -1; })
+    .map(function(p){
+      var real = AGEND.filter(function(a){ return a.paciente_id === p.id && a.status === 'realizado'; })
+        .sort(function(x,y){ return (x.data+(x.hora||'')).localeCompare(y.data+(y.hora||'')); });
+      var ult = real[real.length - 1];
+      return { p: p, ags: (ult && String(ult.data).slice(0,7) === ym) ? [ult] : [] };
+    })
     .filter(function(x){ return x.ags.length > 0; });
 }
 
@@ -514,7 +527,7 @@ function renderRepasse(){
   } else {
     lista.forEach(function(x){
       h += '<div class="row"><span class="rowtxt"><b>' + esc(x.p.nome) + '</b> <span class="muted">· ' + (categoriaTipo(x.p.tipo) === 'plano' ? 'Plano' : 'Consulta') + '</span></span>'
-         + '<span class="tag ok">' + x.ags.length + ' realizada' + (x.ags.length > 1 ? 's' : '') + '</span></div>';
+         + '<span class="tag ok">realizada em ' + fmtDataBR(x.ags[0].data).slice(0,5) + '</span></div>';
     });
   }
   box.innerHTML = h;
@@ -567,6 +580,32 @@ function formEditarHtml(p){
     + '<button class="btn-outline danger" data-arquivar-paciente="' + p.id + '">' + (p.ativo !== false ? 'Arquivar' : 'Reativar') + '</button></div>';
 }
 
+/* Confirmação de comparecimento: aparece no dia do atendimento e depois. */
+function confirmacaoHtml(a){ var c = confirmacaoBotoes(a); return c ? '<div class="conf-linha">' + c + '</div>' : ''; }
+function confirmacaoBotoes(a){
+  if (a.status === 'realizado') return ' <span class="tag ok mini-nota">✓ compareceu</span><button class="conf-desf" data-confirmar="' + a.id + '" data-st="agendado" title="Desfazer">desfazer</button>';
+  if (a.status === 'faltou') return ' <span class="tag off mini-nota">✗ faltou</span><button class="conf-desf" data-confirmar="' + a.id + '" data-st="agendado" title="Desfazer">desfazer</button>';
+  if (String(a.data).slice(0,10) > todayISO()) return '';
+  return ' <button class="conf-bt sim" data-confirmar="' + a.id + '" data-st="realizado">✓ veio</button><button class="conf-bt nao" data-confirmar="' + a.id + '" data-st="faltou">✗ faltou</button>';
+}
+// Muda o status e, ao entrar/sair de "realizado", alterna o ciclo de repasse (1 <-> 2).
+async function mudarStatusAgenda(id, novoStatus){
+  var a = AGEND.filter(function(x){ return x.id === id; })[0];
+  var anterior = a ? a.status : null;
+  if (anterior === novoStatus) return;
+  var r = await sb.from('nutri_agendamentos').update({ status: novoStatus }).eq('id', id);
+  if (r && r.error){ alert('Não consegui salvar: ' + (r.error.message || r.error.code || 'motivo desconhecido')); return; }
+  if (a) a.status = novoStatus;
+  if (a && ((novoStatus === 'realizado') !== (anterior === 'realizado'))){
+    var p = PACIENTES.filter(function(x){ return x.id === a.paciente_id; })[0];
+    var prox = p ? proximoTipo(p.tipo) : null;
+    if (p && prox){
+      var rT = await sb.from('nutri_pacientes').update({ tipo: prox }).eq('id', p.id);
+      if (!rT.error) p.tipo = prox;
+    }
+  }
+}
+
 /* ---------------- NUTRICIONISTA: agenda visual do mês ---------------- */
 var GRUPOS_TIPO = [['plano','Plano'],['consulta','Consulta'],['outros','Sem tipo definido']];
 var PARTICULAS_NOME = ['de', 'da', 'do', 'dos', 'das'];
@@ -609,7 +648,9 @@ function renderAgendaMes(){
       return x.a.data.localeCompare(y.a.data) || (x.a.hora || '').localeCompare(y.a.hora || '') || x.p.nome.localeCompare(y.p.nome);
     });
 
-    h += '<div class="subcard"><div class="subcard-h">Agendado <span class="muted">(' + Object.keys(agendadosPorPac).length + ')</span></div>';
+    var aConfirmar = ocorrencias.filter(function(o){ return o.a.status === 'agendado' && String(o.a.data).slice(0,10) <= todayISO(); }).length;
+    h += '<div class="subcard"><div class="subcard-h">Agendado <span class="muted">(' + Object.keys(agendadosPorPac).length + ')</span>'
+      + (aConfirmar ? ' <span class="tag warn mini-nota">' + aConfirmar + ' para confirmar presença</span>' : '') + '</div>';
     if (!ocorrencias.length){
       h += '<div class="vazio">Nenhum paciente agendado ainda neste mês.</div>';
     } else {
@@ -638,7 +679,8 @@ function renderAgendaMes(){
             + '<b>' + horaTxt + '</b> - ' + esc(nomeCurto(p.nome))
             + (wa ? ' <a class="icon-link wa" href="' + wa + '" target="_blank" rel="noopener" title="Confirmar WhatsApp">💬</a>' : '')
             + notaRepasse(p)
-            + '</div>';
+            + '</div>'
+            + confirmacaoHtml(a);
           if (vistos[p.id] === o.total){
             var ex = pacExpand[p.id] || {};
             if (ex.agendar) h += '<div class="subform">' + formAgendarHtml(p, o.off, nutriMesSel) + '</div>';
@@ -773,6 +815,13 @@ async function onPacienteAreaClick(e){
     copiarAgenda();
     return;
   }
+  var cf = e.target.closest ? e.target.closest('[data-confirmar]') : null;
+  if (cf){
+    cf.disabled = true;
+    await mudarStatusAgenda(cf.getAttribute('data-confirmar'), cf.getAttribute('data-st'));
+    renderRepasse(); renderAgendaMes();
+    return;
+  }
   var t = e.target.closest ? e.target.closest('[data-toggle],[data-salvar-agenda],[data-del-agenda],[data-salvar-paciente],[data-arquivar-paciente],[data-nao-agendou]') : null;
   if (!t) return;
   var v;
@@ -867,21 +916,7 @@ document.getElementById('card-agenda-mes').addEventListener('change', async func
   }
   var id = e.target.getAttribute('data-status-agenda');
   if (!id) return;
-  var novoStatus = e.target.value;
-  var a = AGEND.filter(function(x){ return x.id === id; })[0];
-  var statusAnterior = a ? a.status : null;
-  await sb.from('nutri_agendamentos').update({ status: novoStatus }).eq('id', id);
-  if (a) a.status = novoStatus;
-  // Consulta virou "realizado": já sugere o tipo do próximo ciclo (alterna
-  // Plano 1↔2, Consulta 1↔2), sem travar — dá pra corrigir na mão depois.
-  if (a && novoStatus === 'realizado' && statusAnterior !== 'realizado'){
-    var p = PACIENTES.filter(function(x){ return x.id === a.paciente_id; })[0];
-    var proximo = p ? proximoTipo(p.tipo) : null;
-    if (p && proximo){
-      var rTipo = await sb.from('nutri_pacientes').update({ tipo: proximo }).eq('id', p.id);
-      if (!rTipo.error) p.tipo = proximo;
-    }
-  }
+  await mudarStatusAgenda(id, e.target.value);
   renderRepasse();
   renderAgendaMes();
 });
