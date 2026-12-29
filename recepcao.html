@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="validade-painel.js"></script>
 <style>
   :root{
     color-scheme: light;
@@ -202,8 +203,7 @@
     #area-nutri > .toolbar{grid-column:1 / -1}
     #area-visit.active{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
     #area-visit > .toolbar{grid-column:1 / -1}
-    #card-validade{display:grid;grid-template-columns:2fr 3fr;gap:16px;align-items:start}
-    #card-validade > .card:first-child{grid-column:1 / -1}
+    #card-validade > .card{max-width:560px}
   }
 </style>
 <link rel="stylesheet" href="recepcao-vidro.css">
@@ -461,12 +461,7 @@ function renderValidade(){
   var box = document.getElementById('card-validade');
   if (!box) return;
   var linhas = lotesOrdenados();
-  var agir = linhas.filter(function(l){ return l.vend <= 30 && l.vend > 0; }).length;
-  var fora = linhas.filter(function(l){ return l.vend <= 0; }).length;
-
-  var h = '<div class="card"><div class="cardhead"><h3>Validade — controle de estoque</h3>'
-    + '<span class="acoes"><span class="tag warn">' + agir + ' em alerta</span><span class="tag off">' + fora + ' fora de venda</span></span></div>'
-    + '<div class="cardsub">Espelhado da aba "Validade" da Gestão — o mesmo estoque, editável dos dois lados.</div></div>';
+  var h = window.painelValidadeHtml(linhas);
 
   h += '<div class="card"><h3>Lançar compra</h3>';
   h += '<div class="cardsub">Cada compra é um lote. O mesmo produto com validades diferentes entra em linhas separadas.</div>';
@@ -478,22 +473,6 @@ function renderValidade(){
   h += '<div class="cardsub">Suplemento consumido em 30 dias: um pote que vence em 40 dias tem só 10 dias de venda.</div>';
   h += '</div>';
 
-  h += '<div class="card"><h3>Estoque por urgência</h3>';
-  if (!linhas.length){
-    h += '<div class="vazio">Nenhum lote lançado ainda.</div>';
-  } else {
-    linhas.forEach(function(l){
-      var cls = 'tag', txt;
-      if (l.vend <= 0){ cls += ' off'; txt = 'fora de venda'; }
-      else if (l.vend <= 30){ cls += ' warn'; txt = l.vend + ' dias p/ vender'; }
-      else { cls += ' ok'; txt = l.vend + ' dias p/ vender'; }
-      h += '<div class="row"><span class="rowtxt item-rowtxt">'
-         + '<span class="item-nome-linha" title="' + escAttr(l.prod.nome) + '"><b>' + esc(truncar(l.prod.nome, 26)) + '</b> · ' + (l.lote.quantidade || 1) + ' un</span>'
-         + '<span class="muted">vence em ' + fmtDataBR(l.lote.validade) + ' · ' + l.ate + ' dias</span></span>'
-         + '<span class="acoes"><span class="' + cls + '">' + txt + '</span><button class="mini" data-baixa="' + l.lote.id + '">dar baixa</button></span></div>';
-    });
-  }
-  h += '</div>';
   box.innerHTML = h;
 }
 document.getElementById('card-validade').addEventListener('click', async function(e){

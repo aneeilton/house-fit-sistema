@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="contabil.js"></script>
 <script src="escala-semanal.js"></script>
+<script src="validade-painel.js"></script>
 <style id="main-style">
   @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
   .viz-root {
@@ -4599,12 +4600,7 @@ window.initModulos = async function initModulos(){
 
     var h = '';
     h += '<div class="mod-bar"><span id="msg-validade" class="mod-msg"></span></div>';
-    h += '<div class="kpis">';
-    h += '<div class="kpi"><h4>Não vender</h4><div class="v' + (c.nao_vender ? ' grave' : '') + '">' + c.nao_vender + '</div></div>';
-    h += '<div class="kpi"><h4>Vence em até 45 dias</h4><div class="v' + (c.d45 ? ' grave' : '') + '">' + c.d45 + '</div></div>';
-    h += '<div class="kpi"><h4>Vence em até 60 dias</h4><div class="v' + (c.d60 ? ' alerta' : '') + '">' + c.d60 + '</div></div>';
-    h += '<div class="kpi"><h4>Vence em até 90 dias</h4><div class="v' + (c.d90 ? ' alerta' : '') + '">' + c.d90 + '</div></div>';
-    h += '</div>';
+    h += window.painelValidadeHtml(linhas);
     if (ult){
       var desde = dias(ult, hojeISO());
       h += '<div class="mod-aviso">Último lote lançado em ' + fmtBR(ult) + (desde > 0 ? ' (' + desde + ' dias atrás)' : ' (hoje)') + '. Compras não lançadas não aparecem aqui.</div>';
@@ -4624,22 +4620,6 @@ window.initModulos = async function initModulos(){
     h += '<div class="mod-linha"><button class="btn-dash" id="vl-add">Lançar lote</button></div>';
     h += '<div class="mod-aviso">Suplemento consumido em 30 dias: um pote que vence em 40 dias tem só 10 dias de venda.</div></div>';
 
-    h += '<div class="card"><h3>Estoque por urgência</h3>';
-    if (!linhas.length){
-      h += '<div class="mod-vazio">Nenhum lote lançado ainda.</div>';
-    } else {
-      linhas.forEach(function(l){
-        var f = FAIXAS_VAL[faixaValidade(l)];
-        var txt = f.txt === 'ok' ? (l.vend + ' dias p/ vender') : f.txt;
-        h += '<div class="mod-item"><span class="txt"><b>' + esc(l.prod.nome) + '</b> · ' + (l.lote.quantidade || 1) + ' un';
-        h += '<br><span class="mod-msg">vence em ' + fmtBR(l.lote.validade) + ' · ' + l.ate + ' dias';
-        if (l.vend > 0 && l.vend <= 30) h += ' · ' + l.vend + ' dias p/ vender';
-        h += '</span></span>';
-        h += '<span class="' + f.cls + '">' + txt + '</span></div>';
-        h += '<div style="margin:-4px 0 6px"><button class="mod-mini" data-baixa="' + l.lote.id + '">dar baixa</button></div>';
-      });
-    }
-    h += '</div>';
     box.innerHTML = h;
   }
 
