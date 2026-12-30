@@ -356,6 +356,7 @@ window.initContabil = async function initContabil(){
     + '#mod-contabil .ct-step{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}#mod-contabil .ct-step:first-child{border-top:0}#mod-contabil .ct-step b.ck{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none;background:var(--grid);color:var(--muted)}#mod-contabil .ct-step.ok b.ck{background:var(--good);color:#fff}'
     + '#mod-contabil .ct-jg input::-webkit-calendar-picker-indicator{display:none}'
     + '#mod-contabil .ct-com-l{display:grid;grid-template-columns:minmax(120px,1.3fr) 1fr 1.2fr 1fr 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#mod-contabil .ct-com-n b{display:block}#mod-contabil .ct-com-n small,#mod-contabil .ct-com-c small{display:block;font-size:11.5px;color:var(--muted)}#mod-contabil .ct-com-c span{font-weight:600;font-variant-numeric:tabular-nums}#mod-contabil .ct-com-c.tot span{color:#E85F00;font-weight:800}#mod-contabil .ct-com-in{width:100%;max-width:130px;padding:7px 8px}#mod-contabil .ct-com-av{grid-column:1/-1;font-size:12px;color:var(--warn,#b45309)}#mod-contabil .ct-com-t{padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;text-align:right}'
+    + '#mod-contabil .ct-desc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-2px}#mod-contabil .ct-desc-chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:#FDECEC;color:#8a1c12;border-radius:99px;padding:3px 4px 3px 10px}#mod-contabil .ct-desc-chip button{border:0;background:transparent;color:#8a1c12;font-size:15px;cursor:pointer;padding:0 4px}#mod-contabil .ct-desc-add{border:1px dashed var(--line,#ccc);background:transparent;border-radius:99px;font-size:12.5px;padding:4px 10px;cursor:pointer;color:var(--muted)}#mod-contabil .ct-desc-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}#mod-contabil .ct-desc-f .mod-campo{width:auto;max-width:170px;padding:7px 8px}#mod-contabil #ct-dd{max-width:70px}#mod-contabil .ct-desc-dica{width:100%;font-size:12px;color:var(--muted)}'
     + '@media(max-width:640px){#mod-contabil .ct-com-l{grid-template-columns:1fr 1fr}#mod-contabil .ct-com-n{grid-column:1/-1}#mod-contabil .ct-com-b{grid-column:1/-1}}'
     + '@media(max-width:640px){#mod-contabil .ct-jg input{font-size:13px;padding:7px 2px}#mod-contabil .ct-conf{grid-template-columns:1fr}#mod-contabil .ct-conf .eq{transform:rotate(90deg)}#mod-contabil .ct-jg{grid-template-columns:34px repeat(4,minmax(0,1fr));}#mod-contabil .ct-jg .w{grid-column:2/-1;margin:-2px 0 6px}#mod-contabil .ct-jg .hw{display:none}}'
     + '</style>';
@@ -609,7 +610,31 @@ window.initContabil = async function initContabil(){
     var f = S.fun[c.id] || {}, dd = f.dados || {}, reg = (dd.comissoes || {})[ym] || null;
     var pct = reg && reg.pct != null ? n(reg.pct) : (dd.comissao_pct != null ? n(dd.comissao_pct) : PCT_COMISSAO);
     var vendas = reg ? n(reg.vendas) : 0, sal = n(f.salario), com = Math.round(vendas * pct) / 100;
-    return { vendas: vendas, pct: pct, comissao: com, salario: sal, total: Math.round((sal + com) * 100) / 100, tem: !!(reg && vendas > 0) };
+    var des = ((dd.descontos || {})[ym] || []).filter(function(x){ return n(x.v) > 0; }), td = des.reduce(function(a, x){ return a + n(x.v); }, 0);
+    var bruto = Math.round((sal + com) * 100) / 100;
+    return { vendas: vendas, pct: pct, comissao: com, salario: sal, bruto: bruto, descontos: des, totDesc: Math.round(td * 100) / 100, total: Math.round((bruto - td) * 100) / 100, tem: !!(reg && vendas > 0) || des.length > 0 };
+  }
+  var TIPOS_DESC = ['Adiantamento', 'Falta', 'Outro'];
+  function rotDesc(x){ return (x.t === 'Outro' && x.obs ? x.obs : x.t) + (x.t === 'Falta' && x.dias ? ' (' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' : (x.t !== 'Outro' && x.obs ? ' · ' + x.obs : '')); }
+  function faltasNoPonto(id){ return S.oc.filter(function(o){ return String(o.colaborador_id) === String(id) && o.tipo === 'falta'; }).length; }
+  async function salvarDescontos(id, lista){
+    var f = S.fun[id] || { colaborador_id: id }, dd = Object.assign({}, f.dados || {}), ds = Object.assign({}, dd.descontos || {});
+    if (lista.length) ds[S.ym] = lista; else delete ds[S.ym];
+    dd.descontos = ds;
+    var r = await sb.from('contabil_func').upsert({ colaborador_id: id, dados: dd, atualizado_em: new Date().toISOString() });
+    if (r.error){ msg('Erro ao salvar: ' + r.error.message); return false; }
+    f.dados = dd; S.fun[id] = f; return true;
+  }
+  function formDesconto(c){
+    var nf = faltasNoPonto(c.id), sal = n((S.fun[c.id] || {}).salario);
+    return '<div class="ct-desc-f" data-desc-form="' + esc(c.id) + '">'
+      + '<select class="mod-campo" id="ct-dt">' + TIPOS_DESC.map(function(t){ return '<option>' + t + '</option>'; }).join('') + '</select>'
+      + '<input class="mod-campo" id="ct-dd" inputmode="numeric" placeholder="dias" style="display:none" value="' + (nf || '') + '">'
+      + '<input class="mod-campo" id="ct-dv" inputmode="decimal" placeholder="valor R$">'
+      + '<input class="mod-campo" id="ct-do" placeholder="observação (opcional)">'
+      + '<button class="btn-dash" data-ct-addesc="' + esc(c.id) + '">Adicionar</button><button class="mod-mini" data-ct-descx="1">cancelar</button>'
+      + '<div class="ct-desc-dica" id="ct-ddica" style="display:none">Falta: 1/30 do salário por dia = ' + brl(sal / 30) + (nf ? '. O ponto tem ' + nf + (nf === 1 ? ' falta' : ' faltas') + ' neste mês.' : '.') + ' Confira com a Pontual se desconta também o descanso da semana.</div>'
+      + '</div>';
   }
   function pctTxt(p){ return String(p).replace('.', ',') + '%'; }
   function parseBRL(v){ v = String(v || '').replace(/[^0-9,.-]/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return n(v); }
@@ -617,7 +642,7 @@ window.initContabil = async function initContabil(){
     var mm = MES[+ym.slice(5,7)-1], P = pagamentosRef(ym);
     var L = S.col.filter(function(c){ return comissiona(c) && !(c.demissao && c.demissao < ym + '-01'); }).sort(function(a,b){ return a.nome.localeCompare(b.nome); });
     var h = '<div class="card" style="margin-top:12px" id="ct-com"><h3>Salário + comissão de suplementos · ' + mm + '</h3>';
-    h += '<div class="cardsub">Digite quanto cada pessoa vendeu de suplemento no mês. A comissão é de ' + pctTxt(PCT_COMISSAO) + ' sobre a venda e já entra no recibo abaixo. Toque em <b>enviar</b> para gerar a imagem e mandar ao colaborador.</div>';
+    h += '<div class="cardsub">Digite quanto cada pessoa vendeu de suplemento no mês. A comissão é de ' + pctTxt(PCT_COMISSAO) + ' sobre a venda. Adiantamentos e faltas entram em <b>+ desconto</b>. Tudo já sai no recibo abaixo. Toque em <b>enviar</b> para gerar a imagem e mandar ao colaborador.</div>';
     if (!L.length) h += '<div class="mod-vazio">Ninguém com comissão cadastrado.</div>';
     var tv = 0, tc = 0, tt = 0;
     L.forEach(function(c){
@@ -627,12 +652,14 @@ window.initContabil = async function initContabil(){
         + '<div class="ct-com-c"><small>Salário</small><span>' + brl(k.salario) + '</span></div>'
         + '<div class="ct-com-c"><small>Vendas no mês</small><input class="mod-campo ct-com-in" inputmode="decimal" data-ct-com="' + esc(c.id) + '" value="' + (k.vendas ? k.vendas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '') + '" placeholder="0,00"></div>'
         + '<div class="ct-com-c"><small>Comissão ' + pctTxt(k.pct) + '</small><span>' + brl(k.comissao) + '</span></div>'
-        + '<div class="ct-com-c tot"><small>Total</small><span>' + brl(k.total) + '</span></div>'
+        + '<div class="ct-com-c tot"><small>' + (k.totDesc ? 'Líquido' : 'Total') + '</small><span>' + brl(k.total) + '</span></div>'
         + '<button class="mod-mini ct-com-b" data-ct-resumo="' + esc(c.id) + '">enviar</button>'
-        + (pg && Math.abs(pg.valor - k.total) > 0.009 ? '<div class="ct-com-av">Lançado em Saídas: ' + brl(pg.valor) + ' · diferente do total calculado</div>' : '')
+        + '<div class="ct-desc">' + k.descontos.map(function(x, i){ return '<span class="ct-desc-chip">' + esc(rotDesc(x)) + ' <b>− ' + brl(n(x.v)) + '</b><button title="remover" data-ct-deldesc="' + esc(c.id) + '" data-i="' + i + '">×</button></span>'; }).join('')
+        + (S.descAberto === c.id ? formDesconto(c) : '<button class="ct-desc-add" data-ct-novodesc="' + esc(c.id) + '">+ desconto</button>') + '</div>'
+        + (pg && Math.abs(pg.valor - k.total) > 0.009 && Math.abs(pg.valor - k.total - k.descontos.filter(function(x){ return x.t === 'Adiantamento'; }).reduce(function(a, x){ return a + n(x.v); }, 0)) > 0.009 ? '<div class="ct-com-av">Lançado em Saídas: ' + brl(pg.valor) + ' · diferente do total calculado</div>' : '')
         + '</div>';
     });
-    if (L.length) h += '<div class="ct-com-t">Vendas ' + brl(tv) + ' · Comissões ' + brl(tc) + ' · <b>Total ' + brl(tt) + '</b></div>';
+    if (L.length) h += '<div class="ct-com-t">Vendas ' + brl(tv) + ' · Comissões ' + brl(tc) + ' · <b>Líquido ' + brl(tt) + '</b></div>';
     return h + '</div>';
   }
   async function salvarComissao(id, valor){
@@ -647,7 +674,7 @@ window.initContabil = async function initContabil(){
   function roundRect(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   /* imagem para mandar ao colaborador (WhatsApp) */
   async function imagemResumo(c, ym){
-    var k = comissaoDe(c, ym), mm = MES[+ym.slice(5,7)-1], Mm = mm.charAt(0).toUpperCase() + mm.slice(1), W = 900, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var k = comissaoDe(c, ym), nd = k.descontos.length, mm = MES[+ym.slice(5,7)-1], Mm = mm.charAt(0).toUpperCase() + mm.slice(1), W = 900, H = 1080 + nd * 80, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var g = cv.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', OR = '#FF6E01', INK = '#141414', MU = '#707070', X0 = 60, X1 = W - 60;
     function tx(t, x, y, font, cor, al){ g.font = font + ' ' + F; g.fillStyle = cor; g.textAlign = al || 'left'; g.fillText(t, x, y); }
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
@@ -663,16 +690,19 @@ window.initContabil = async function initContabil(){
     tx(c.nome, X0, 282, '800 46px', INK);
     tx((c.cargo || '') + (VINC[c.vinculo] ? ' · ' + VINC[c.vinculo] : ''), X0, 322, '500 26px', MU);
     /* valores */
-    function linha(y, lb, sub, v){ tx(lb, X0, y, '600 32px', INK); if (sub) tx(sub, X0, y + 38, '500 24px', MU); tx(brl(v), X1, y, '700 34px', INK, 'right'); g.fillStyle = '#E6E6E6'; g.fillRect(X0, y + (sub ? 72 : 36), X1 - X0, 2); }
+    function linha(y, lb, sub, v, neg){ tx(lb, X0, y, '600 32px', neg ? '#B42318' : INK); if (sub) tx(sub, X0, y + 38, '500 24px', MU); tx((neg ? '− ' : '') + brl(v), X1, y, '700 34px', neg ? '#B42318' : INK, 'right'); g.fillStyle = '#E6E6E6'; g.fillRect(X0, y + (sub ? 72 : 36), X1 - X0, 2); }
     linha(410, 'Salário', '', k.salario);
     linha(490, 'Comissão de suplementos', pctTxt(k.pct) + ' sobre ' + brl(k.vendas) + ' vendidos no mês', k.comissao);
-    g.fillStyle = '#FFF1E6'; roundRect(g, X0 - 20, 600, X1 - X0 + 40, 120, 22); g.fill();
-    tx('Total a receber', X0, 675, '800 34px', INK);
-    tx(brl(k.total), X1, 678, '800 48px', '#E05A00', 'right');
+    k.descontos.forEach(function(x, i){ var yy = 610 + i * 80, lb = rotDesc(x); g.font = '600 32px ' + F; while (lb.length > 4 && g.measureText(lb).width > X1 - X0 - 260) lb = lb.slice(0, -2); if (lb !== rotDesc(x)) lb += '…'; tx(lb, X0, yy, '600 32px', '#B42318'); tx('− ' + brl(n(x.v)), X1, yy, '700 34px', '#B42318', 'right'); g.fillStyle = '#E6E6E6'; g.fillRect(X0, yy + 36, X1 - X0, 2); });
+    var yt = 600 + nd * 80;
+    g.fillStyle = '#FFF1E6'; roundRect(g, X0 - 20, yt, X1 - X0 + 40, 120, 22); g.fill();
+    tx(nd ? 'Líquido a receber' : 'Total a receber', X0, yt + 75, '800 34px', INK);
+    tx(brl(k.total), X1, yt + 78, '800 48px', '#E05A00', 'right');
     /* recado */
-    g.fillStyle = '#F6F4F1'; roundRect(g, X0 - 20, 770, X1 - X0 + 40, 170, 22); g.fill();
-    if (k.vendas > 0){ tx('Parabéns! Suas vendas renderam ' + brl(k.comissao) + ' a mais 🧡', X0, 840, '700 28px', INK); tx('Toda venda de suplemento entra no seu pagamento.', X0, 890, '500 24px', MU); }
-    else { tx('Você ganha ' + pctTxt(k.pct) + ' de cada suplemento que vender.', X0, 840, '700 28px', INK); tx('Toda venda entra no seu próximo pagamento!', X0, 890, '500 24px', MU); }
+    var yr = yt + 170;
+    g.fillStyle = '#F6F4F1'; roundRect(g, X0 - 20, yr, X1 - X0 + 40, 170, 22); g.fill();
+    if (k.vendas > 0){ tx('Parabéns! Suas vendas renderam ' + brl(k.comissao) + ' a mais 🧡', X0, yr + 70, '700 28px', INK); tx('Toda venda de suplemento entra no seu pagamento.', X0, yr + 120, '500 24px', MU); }
+    else { tx('Você ganha ' + pctTxt(k.pct) + ' de cada suplemento que vender.', X0, yr + 70, '700 28px', INK); tx('Toda venda entra no seu próximo pagamento!', X0, yr + 120, '500 24px', MU); }
     tx(EMPRESA + ' · obrigado pelo seu trabalho!', W/2, H - 60, '500 22px', MU, 'center');
     g.fillStyle = OR; g.fillRect(0, H - 12, W, 12);
     var blob = await new Promise(function(ok){ cv.toBlob(ok, 'image/png'); });
@@ -688,7 +718,7 @@ window.initContabil = async function initContabil(){
     }).sort(function(a,b){ return a.nome.localeCompare(b.nome); }).map(function(c){
       var p = P[c.id] || null, e = null, k = comissiona(c) ? comissaoDe(c, ym) : null;
       if (k && (k.tem || k.salario > 0)) e = { valor: k.total, data: p ? p.data : '', categoria: 'Folha de pessoal', descricao: 'Salário + comissão',
-        linhas: [['Salário', k.salario], ['Comissão ' + pctTxt(k.pct) + ' · ref. venda de ' + brl(k.vendas) + ' em suplementos', k.comissao]], comissao: true };
+        linhas: [['Salário', k.salario], ['Comissão ' + pctTxt(k.pct) + ' · ref. venda de ' + brl(k.vendas) + ' em suplementos', k.comissao]].concat(k.descontos.map(function(x){ return ['(-) ' + rotDesc(x), -n(x.v)]; })), comissao: true, desconto: k.totDesc > 0 };
       else if (p) e = { valor: p.valor, data: p.data, categoria: 'Folha de pessoal', descricao: p.itens.length === 1 ? (p.itens[0].descricao || 'Salário') : p.itens.map(function(x){ return x.descricao || 'Pagamento'; }).join(' + ') };
       return { c: c, pag: e, qtd: p ? p.itens.length : 0, ponto: emFolha(c) };
     });
@@ -809,7 +839,7 @@ window.initContabil = async function initContabil(){
     doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(OR[0],OR[1],OR[2]); doc.text(brl(v), 19, y0+45);
     doc.setTextColor(INK[0],INK[1],INK[2]); doc.setFontSize(12); doc.text(mm.charAt(0).toUpperCase() + mm.slice(1) + '/' + ref.slice(0,4), 90, y0+45); doc.text(e.data ? fdl(pd(e.data)) : '___/___/____', 150, y0+45);
     doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
-    var txt = 'Recebi de ' + EMPRESA + (S.cfg.cnpj ? ', CNPJ ' + S.cfg.cnpj : '') + ', a importância de ' + brl(v) + ' (' + extenso(v) + '), referente ' + (e.linhas ? 'ao salário e à comissão sobre vendas de suplementos' : 'ao pagamento') + ' do mês de ' + mm + ' de ' + ref.slice(0,4) + ', dando plena quitação do valor recebido.';
+    var txt = 'Recebi de ' + EMPRESA + (S.cfg.cnpj ? ', CNPJ ' + S.cfg.cnpj : '') + ', a importância de ' + brl(v) + ' (' + extenso(v) + '), referente ' + (e.linhas ? 'ao salário e à comissão sobre vendas de suplementos' : 'ao pagamento') + ' do mês de ' + mm + ' de ' + ref.slice(0,4) + (e.desconto ? ', já com os descontos indicados abaixo' : '') + ', dando plena quitação do valor recebido.';
     var L = doc.splitTextToSize(txt, 182); doc.text(L, 14, y0+60); var y = y0 + 60 + L.length * 5.4 + 3;
     doc.setDrawColor(230,230,230); doc.line(14, y, 196, y); y += 6;
     doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('COLABORADOR', 14, y); doc.text('CARGO', 90, y); doc.text('CPF', 150, y); y += 5;
@@ -817,10 +847,10 @@ window.initContabil = async function initContabil(){
     doc.setFontSize(8); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('DESCRIÇÃO DO PAGAMENTO', 14, y); y += 5;
     doc.setFontSize(10); doc.setTextColor(INK[0],INK[1],INK[2]);
     if (e.linhas){
-      e.linhas.forEach(function(l){ doc.text(doc.splitTextToSize(l[0], 140)[0], 14, y); doc.text(brl(l[1]), 196, y, { align:'right' }); y += 5.5; });
-      doc.setDrawColor(200,200,200); doc.line(150, y - 3.5, 196, y - 3.5); doc.setFont('helvetica','bold'); doc.text('Total', 14, y + 1); doc.text(brl(v), 196, y + 1, { align:'right' }); doc.setFont('helvetica','normal');
+      e.linhas.forEach(function(l){ doc.text(doc.splitTextToSize(l[0], 140)[0], 14, y); doc.text((l[1] < 0 ? '- ' : '') + brl(Math.abs(l[1])), 196, y, { align:'right' }); y += 5.2; });
+      doc.setDrawColor(200,200,200); doc.line(150, y - 3.5, 196, y - 3.5); doc.setFont('helvetica','bold'); doc.text(e.desconto ? 'Líquido' : 'Total', 14, y + 1); doc.text(brl(v), 196, y + 1, { align:'right' }); doc.setFont('helvetica','normal');
     } else { doc.text(doc.splitTextToSize((e.descricao || 'Salário') + ' · ' + e.categoria, 120)[0], 14, y); doc.text(brl(v), 196, y, { align:'right' }); }
-    var ys = y0 + 124; doc.setDrawColor(80,80,80); doc.line(14, ys, 100, ys); doc.line(120, ys, 196, ys);
+    var ys = Math.max(y0 + 124, y + 13); doc.setDrawColor(80,80,80); doc.line(14, ys, 100, ys); doc.line(120, ys, 196, ys);
     doc.setFontSize(8.5); doc.text(c.nome, 14, ys+4.5); doc.text('Local e data', 120, ys+4.5);
     doc.setFontSize(7.5); doc.setTextColor(MU[0],MU[1],MU[2]); doc.text('Assinatura do colaborador' + (f.cpf ? ' · CPF ' + f.cpf : ''), 14, ys+8.5); doc.text('____ de ____________ de ' + new Date().getFullYear(), 120, ys+8.5); doc.setTextColor(INK[0],INK[1],INK[2]);
   }
@@ -891,7 +921,7 @@ window.initContabil = async function initContabil(){
   function atualizarW(){ var J = lerJornada(); J.forEach(function(j, i){ var el = document.getElementById('ct-w' + i); if (!el) return; var w = work(j), al = almoco(j); el.textContent = dia(j) ? fH(w) + ' de trabalho' + (al ? ' · ' + fH(al) + ' de almoço' : '') : 'folga'; }); }
 
   async function onClick(e){
-    var t = e.target.closest('[data-ct-doc],[data-ct-docs],[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-ct-contr],[data-ct-resumo],[data-goto]');
+    var t = e.target.closest('[data-ct-doc],[data-ct-docs],[data-ct-aba],[data-ct-sel],[data-ct-toggle],[data-ct-rep],[data-ct-salvar],[data-ct-addoc],[data-ct-deloc],[data-ct-cfg],[data-ct-pdf],[data-ct-code],[data-ct-sync],[data-ct-uncode],[data-ct-contr],[data-ct-resumo],[data-ct-novodesc],[data-ct-descx],[data-ct-addesc],[data-ct-deldesc],[data-goto]');
     if (!t || !box.contains(t)) return; var D = t.dataset;
     if (D.goto){ var alvo = document.querySelector('.tab[data-view="' + D.goto + '"]'); if (alvo){ alvo.click(); window.scrollTo(0,0); } return; }
     if (D.ctAba){ S.aba = D.ctAba; if (D.ctSel) S.sel = D.ctSel; paint(); window.scrollTo(0, box.getBoundingClientRect().top + window.scrollY - 80); return; }
@@ -918,6 +948,22 @@ window.initContabil = async function initContabil(){
     }
     if (D.ctDeloc){ if (!window.confirm('Remover esta ocorrência?')) return; var r3 = await sb.from('contabil_ocorrencias').delete().eq('id', D.ctDeloc); if (r3.error){ msg('Erro ao remover.'); return; } S.oc = S.oc.filter(function(o){ return o.id !== D.ctDeloc; }); paint(); agendarPainel(); return; }
     if (D.ctCfg){ var al = ((document.getElementById('ct-aliq')||{}).value || '').replace(',','.'); var ok = await salvarCfg({ regime: (document.getElementById('ct-reg')||{}).value || 'simples', aliquota: al ? n(al) : null, cnpj: ((document.getElementById('ct-cnpj')||{}).value || '').trim() || null }); msg(ok ? 'Salvo.' : 'Erro ao salvar.'); paint(); agendarPainel(); return; }
+    if (D.ctNovodesc){ S.descAberto = D.ctNovodesc; paint(); var vv = document.getElementById('ct-dv'); if (vv) vv.focus(); return; }
+    if (D.ctDescx){ S.descAberto = null; paint(); return; }
+    if (D.ctAddesc){
+      var tp = (document.getElementById('ct-dt') || {}).value, vl = parseBRL((document.getElementById('ct-dv') || {}).value), ob = ((document.getElementById('ct-do') || {}).value || '').trim(), di = parseInt((document.getElementById('ct-dd') || {}).value, 10) || 0;
+      if (!(vl > 0)){ msg('Informe o valor do desconto.'); return; }
+      var fx = S.fun[D.ctAddesc] || {}, atual = (((fx.dados || {}).descontos || {})[S.ym] || []).slice(), it = { t: tp, v: vl };
+      if (ob) it.obs = ob; if (tp === 'Falta' && di) it.dias = di;
+      atual.push(it); t.disabled = true;
+      if (await salvarDescontos(D.ctAddesc, atual)){ S.descAberto = null; msg('Desconto lançado.'); }
+      t.disabled = false; paint(); return;
+    }
+    if (D.ctDeldesc){
+      var fy = S.fun[D.ctDeldesc] || {}, lst = (((fy.dados || {}).descontos || {})[S.ym] || []).slice(), ix = +D.i;
+      if (!window.confirm('Remover o desconto "' + rotDesc(lst[ix] || {}) + '"?')) return;
+      lst.splice(ix, 1); if (await salvarDescontos(D.ctDeldesc, lst)) msg('Removido.'); paint(); return;
+    }
     if (D.ctResumo){
       var cr = S.col.filter(function(x){ return String(x.id) === String(D.ctResumo); })[0]; if (!cr) return;
       var inp = box.querySelector('[data-ct-com="' + D.ctResumo + '"]');
@@ -953,6 +999,12 @@ window.initContabil = async function initContabil(){
     var t = e.target;
     if (t.id === 'ct-mes'){ S.ym = t.value; msg('Carregando…'); await carregar(); paint(); return; }
     if (t.dataset && t.dataset.ctJ){ atualizarW(); return; }
+    if (t.id === 'ct-dt' || t.id === 'ct-dd'){
+      var falta = (document.getElementById('ct-dt') || {}).value === 'Falta', dEl = document.getElementById('ct-dd'), dic = document.getElementById('ct-ddica'), fm = t.closest('[data-desc-form]');
+      if (dEl) dEl.style.display = falta ? '' : 'none'; if (dic) dic.style.display = falta ? '' : 'none';
+      if (falta && fm){ var sl = n((S.fun[fm.dataset.descForm] || {}).salario), dd2 = parseInt(dEl.value, 10) || 0; if (dd2 && sl) document.getElementById('ct-dv').value = (Math.round(sl / 30 * dd2 * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }); }
+      return;
+    }
     if (t.dataset && t.dataset.ctCom){ if (await salvarComissao(t.dataset.ctCom, parseBRL(t.value))){ msg('Salvo.'); paint(); } return; }
     if (t.dataset && t.dataset.ctChk){ var k = t.dataset.ctChk, on = t.checked;
       var r = on ? await sb.from('contabil_obrigacoes').upsert({ chave:k, feito_em: new Date().toISOString() }) : await sb.from('contabil_obrigacoes').delete().eq('chave', k);
