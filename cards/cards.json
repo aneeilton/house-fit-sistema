@@ -17,6 +17,23 @@
     "ate": "2027-01-02"
   },
   {
+    "id": "virada",
+    "titulo": "Feliz ano novo",
+    "uso": "Mensagem de virada para os alunos",
+    "grupo": "Avisos",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "virada-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "virada-story.png"
+      }
+    ],
+    "ate": "2027-01-02"
+  },
+  {
     "id": "planos",
     "titulo": "Todos os planos",
     "uso": "Primeira resposta para quem pergunta o preço",
