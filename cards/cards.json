@@ -159,5 +159,37 @@
         "arquivo": "funcional-kids-story.png"
       }
     ]
+  },
+  {
+    "id": "nutri-tomazia",
+    "titulo": "Nutricionista Tomazia Reis",
+    "uso": "Quem quer marcar consulta. No Story, escreva a data na faixa branca",
+    "grupo": "Nutricionistas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "nutri-tomazia-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "nutri-tomazia-story.png"
+      }
+    ]
+  },
+  {
+    "id": "nutri-mario",
+    "titulo": "Nutricionista Mario Filho",
+    "uso": "Quem quer marcar consulta. No Story, escreva a data na faixa branca",
+    "grupo": "Nutricionistas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "nutri-mario-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "nutri-mario-story.png"
+      }
+    ]
   }
 ]
