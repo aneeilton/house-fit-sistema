@@ -647,28 +647,35 @@ window.initContabil = async function initContabil(){
   function roundRect(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   /* imagem para mandar ao colaborador (WhatsApp) */
   async function imagemResumo(c, ym){
-    var k = comissaoDe(c, ym), mm = MES[+ym.slice(5,7)-1], W = 900, H = 1000, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    var g = cv.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    var k = comissaoDe(c, ym), mm = MES[+ym.slice(5,7)-1], Mm = mm.charAt(0).toUpperCase() + mm.slice(1), W = 900, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', OR = '#FF6E01', INK = '#141414', MU = '#707070', X0 = 60, X1 = W - 60;
+    function tx(t, x, y, font, cor, al){ g.font = font + ' ' + F; g.fillStyle = cor; g.textAlign = al || 'left'; g.fillText(t, x, y); }
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#FF6E01'; g.fillRect(0, 0, W, 14); g.fillRect(0, H - 14, W, 14);
-    var logo = pegaLogo(), y = 80;
-    if (logo){ await new Promise(function(ok){ var im = new Image(); im.onload = function(){ var h2 = 90, w2 = im.width * h2 / im.height; g.drawImage(im, (W - w2) / 2, 50, w2, h2); ok(); }; im.onerror = ok; im.src = logo; }); y = 180; }
-    else { g.fillStyle = '#111'; g.font = '800 44px ' + F; g.textAlign = 'center'; g.fillText(EMPRESA, W/2, 110); y = 160; }
-    g.textAlign = 'center'; g.fillStyle = '#6b6b6b'; g.font = '600 30px ' + F; g.fillText('Pagamento de ' + mm + '/' + ym.slice(0,4), W/2, y + 20);
-    g.fillStyle = '#111'; g.font = '800 52px ' + F; g.fillText(c.nome, W/2, y + 90);
-    function linha(yy, lb, sub, v, forte){
-      g.textAlign = 'left'; g.fillStyle = '#111'; g.font = (forte ? '800 ' : '600 ') + '38px ' + F; g.fillText(lb, 90, yy);
-      if (sub){ g.fillStyle = '#6b6b6b'; g.font = '500 26px ' + F; g.fillText(sub, 90, yy + 40); }
-      g.textAlign = 'right'; g.fillStyle = forte ? '#E85F00' : '#111'; g.font = (forte ? '800 46px ' : '700 38px ') + F; g.fillText(brl(v), W - 90, yy);
-    }
-    var y0 = y + 220;
-    g.fillStyle = '#F6F4F1'; roundRect(g, 50, y0 - 75, W - 100, 420, 28); g.fill();
-    linha(y0, 'Salário', '', k.salario);
-    linha(y0 + 110, 'Comissão', pctTxt(k.pct) + ' · ref. venda de ' + brl(k.vendas), k.comissao);
-    g.strokeStyle = '#dddddd'; g.lineWidth = 2; g.beginPath(); g.moveTo(90, y0 + 205); g.lineTo(W - 90, y0 + 205); g.stroke();
-    linha(y0 + 280, 'Total', '', k.total, true);
-    g.textAlign = 'center'; g.fillStyle = '#6b6b6b'; g.font = '500 28px ' + F;
-    g.fillText('Obrigado pelo seu trabalho este mês!', W/2, H - 70);
+    /* topo: logo à esquerda, mês à direita */
+    var logo = pegaLogo(), lw = 0;
+    if (logo) await new Promise(function(ok){ var im = new Image(); im.onload = function(){ var h2 = 84; lw = im.width * h2 / im.height; g.drawImage(im, X0, 48, lw, h2); ok(); }; im.onerror = ok; im.src = logo; });
+    if (!lw) tx(EMPRESA, X0, 105, '800 44px', INK);
+    tx('DEMONSTRATIVO DE PAGAMENTO', X1, 78, '700 20px', MU, 'right');
+    tx(Mm + ' de ' + ym.slice(0,4), X1, 118, '800 36px', INK, 'right');
+    g.fillStyle = OR; g.fillRect(X0, 168, X1 - X0, 4);
+    /* colaborador */
+    tx('COLABORADOR', X0, 230, '700 20px', MU);
+    tx(c.nome, X0, 282, '800 46px', INK);
+    tx((c.cargo || '') + (VINC[c.vinculo] ? ' · ' + VINC[c.vinculo] : ''), X0, 322, '500 26px', MU);
+    /* valores */
+    function linha(y, lb, sub, v){ tx(lb, X0, y, '600 32px', INK); if (sub) tx(sub, X0, y + 38, '500 24px', MU); tx(brl(v), X1, y, '700 34px', INK, 'right'); g.fillStyle = '#E6E6E6'; g.fillRect(X0, y + (sub ? 72 : 36), X1 - X0, 2); }
+    linha(410, 'Salário', '', k.salario);
+    linha(490, 'Comissão de suplementos', pctTxt(k.pct) + ' sobre ' + brl(k.vendas) + ' vendidos no mês', k.comissao);
+    g.fillStyle = '#FFF1E6'; roundRect(g, X0 - 20, 600, X1 - X0 + 40, 120, 22); g.fill();
+    tx('Total a receber', X0, 675, '800 34px', INK);
+    tx(brl(k.total), X1, 678, '800 48px', '#E05A00', 'right');
+    /* recado */
+    g.fillStyle = '#F6F4F1'; roundRect(g, X0 - 20, 770, X1 - X0 + 40, 170, 22); g.fill();
+    var por1000 = brl(10 * k.pct);
+    if (k.vendas > 0){ tx('Parabéns pelas vendas deste mês! 🧡', X0, 840, '700 28px', INK); tx('Cada R$ 1.000 em suplementos = ' + por1000 + ' a mais no salário.', X0, 890, '500 24px', MU); }
+    else { tx('Comissão de ' + pctTxt(k.pct) + ' em cada suplemento vendido.', X0, 840, '700 28px', INK); tx('No próximo mês, cada R$ 1.000 vendidos = ' + por1000 + ' a mais.', X0, 890, '500 24px', MU); }
+    tx(EMPRESA + ' · obrigado pelo seu trabalho!', W/2, H - 60, '500 22px', MU, 'center');
+    g.fillStyle = OR; g.fillRect(0, H - 12, W, 12);
     var blob = await new Promise(function(ok){ cv.toBlob(ok, 'image/png'); });
     return { blob: blob, nome: 'pagamento-' + norm(c.nome).replace(/[^a-z0-9]+/g, '-') + '-' + ym + '.png', tipo: 'image/png' };
   }
@@ -676,12 +683,12 @@ window.initContabil = async function initContabil(){
   function pessoasDocs(ym){
     var P = pagamentosRef(ym);
     return S.col.filter(function(c){
-      if (P[c.id] || (comissiona(c) && comissaoDe(c, ym).tem)) return true;
+      if (P[c.id] || (comissiona(c) && comissaoDe(c, ym).salario > 0)) return true;
       if (c.ativo === false || /dono/i.test(c.cargo || '')) return false;
       return !(c.demissao && c.demissao < ym + '-01');
     }).sort(function(a,b){ return a.nome.localeCompare(b.nome); }).map(function(c){
       var p = P[c.id] || null, e = null, k = comissiona(c) ? comissaoDe(c, ym) : null;
-      if (k && k.tem) e = { valor: k.total, data: p ? p.data : '', categoria: 'Folha de pessoal', descricao: 'Salário + comissão',
+      if (k && (k.tem || k.salario > 0)) e = { valor: k.total, data: p ? p.data : '', categoria: 'Folha de pessoal', descricao: 'Salário + comissão',
         linhas: [['Salário', k.salario], ['Comissão ' + pctTxt(k.pct) + ' · ref. venda de ' + brl(k.vendas) + ' em suplementos', k.comissao]], comissao: true };
       else if (p) e = { valor: p.valor, data: p.data, categoria: 'Folha de pessoal', descricao: p.itens.length === 1 ? (p.itens[0].descricao || 'Salário') : p.itens.map(function(x){ return x.descricao || 'Pagamento'; }).join(' + ') };
       return { c: c, pag: e, qtd: p ? p.itens.length : 0, ponto: emFolha(c) };
