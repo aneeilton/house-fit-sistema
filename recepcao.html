@@ -205,6 +205,19 @@
     #area-visit > .toolbar{grid-column:1 / -1}
     #card-validade > .card{max-width:560px}
   }
+  @media (max-width:520px){ .maintabs{gap:2px} .maintabs .mtab{flex:1 1 auto;padding:8px 6px;font-size:11.5px} .mtab-longo{display:none} .mtab[data-area="caixa"]::first-letter{text-transform:uppercase} }
+  .cd-grupo{width:fit-content;background:rgba(255,255,255,.88);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:700;margin:20px 0 10px}
+  .cd-grupo:first-child{margin-top:0}
+  .cd-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+  .cd-item{display:grid;grid-template-columns:104px 1fr;gap:14px;margin:0;align-items:start}
+  .cd-thumb{display:block;width:104px;height:150px;border-radius:12px;overflow:hidden;background:var(--grid)}
+  .cd-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+  .cd-item h4{margin:0 0 3px;font-size:14.5px}
+  .cd-uso{font-size:12.5px;color:var(--text2);line-height:1.4;margin-bottom:9px}
+  .cd-item .seg{display:inline-flex;box-shadow:none;margin-bottom:9px}
+  .cd-item .segbtn{padding:6px 10px;font-size:12px}
+  .cd-item .acoes{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+  .cd-msg{font-size:12px;color:var(--text2);min-height:16px;margin-top:6px}
 </style>
 <link rel="stylesheet" href="recepcao-vidro.css">
 </head><body>
@@ -235,7 +248,8 @@
       <button class="mtab active" data-area="visit">Visitantes</button>
       <button class="mtab" data-area="nutri">Nutricionista</button>
       <button class="mtab" data-area="validade">Validade</button>
-      <button class="mtab" data-area="caixa">Fechamento caixa</button>
+      <button class="mtab" data-area="caixa"><span class="mtab-longo">Fechamento </span>caixa</button>
+      <button class="mtab" data-area="cards">Cards</button>
     </nav>
 
     <!-- ================= VISITANTES ================= -->
@@ -289,6 +303,11 @@
     <!-- ================= FECHAMENTO CAIXA (suplementos) ================= -->
     <section class="area" id="area-caixa">
       <div id="card-caixa"></div>
+    </section>
+
+    <!-- ================= CARDS (imagens para enviar ao aluno) ================= -->
+    <section class="area" id="area-cards">
+      <div id="lista-cards"></div>
     </section>
   </div>
 </div>
@@ -1465,6 +1484,74 @@ document.querySelectorAll('.mtab').forEach(function(b){
     document.querySelectorAll('.area').forEach(function(s){ s.classList.toggle('active', s.id === 'area-' + area); });
   });
 });
+
+/* ---------------- cards: lista em cards/cards.json, imagens na pasta cards/ ---------------- */
+(function cardsRecepcao(){
+  var box = document.getElementById('lista-cards'), LISTA = [], blobs = {}, carregou = false;
+  var toque = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  function podeEnviar(){
+    try { return toque && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch(e){ return false; }
+  }
+  var enviar = podeEnviar(), copiar = !enviar && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+  function url(arq){ return 'cards/' + encodeURIComponent(arq); }
+  function pegar(arq){
+    if (!blobs[arq]) blobs[arq] = fetch(url(arq)).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .catch(function(e){ delete blobs[arq]; throw e; });
+    return blobs[arq];
+  }
+  function item(c){
+    var v = c.versoes[0];
+    return '<div class="card cd-item" data-card="' + escAttr(c.id) + '" data-v="0">'
+      + '<a class="cd-thumb" href="' + url(v.arquivo) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + url(v.arquivo) + '" alt="Card: ' + escAttr(c.titulo) + '"></a>'
+      + '<div><h4>' + esc(c.titulo) + '</h4><div class="cd-uso">' + esc(c.uso) + '</div>'
+      + '<div class="seg">' + c.versoes.map(function(x, i){ return '<button type="button" class="segbtn' + (i ? '' : ' active') + '" data-cd-v="' + i + '">' + esc(x.nome) + '</button>'; }).join('') + '</div>'
+      + '<div class="acoes">'
+      + (enviar ? '<button type="button" class="btn" data-cd="enviar">Enviar</button>' : (copiar ? '<button type="button" class="btn" data-cd="copiar">Copiar</button>' : ''))
+      + '<a class="btn-outline" data-cd="baixar" style="text-decoration:none" href="' + url(v.arquivo) + '" download="' + escAttr(v.arquivo) + '">Baixar</a></div>'
+      + '<div class="cd-msg" role="status"></div></div></div>';
+  }
+  function render(){
+    var hoje = todayISO(), grupos = [], por = {};
+    LISTA.filter(function(c){ return !c.ate || c.ate >= hoje; }).forEach(function(c){
+      if (!por[c.grupo]){ por[c.grupo] = []; grupos.push(c.grupo); }
+      por[c.grupo].push(c);
+    });
+    box.innerHTML = grupos.map(function(g){ return '<h3 class="cd-grupo">' + esc(g) + '</h3><div class="cd-grade">' + por[g].map(item).join('') + '</div>'; }).join('')
+      || '<div class="card">Nenhum card disponível.</div>';
+  }
+  async function carregar(){
+    if (carregou) return; carregou = true;
+    box.innerHTML = '<div class="card">Carregando…</div>';
+    try{
+      var r = await fetch('cards/cards.json', { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      LISTA = await r.json(); render();
+    }catch(e){ carregou = false; box.innerHTML = '<div class="card">Não foi possível carregar os cards. Toque em Cards para tentar de novo.</div>'; }
+  }
+  document.querySelector('.mtab[data-area="cards"]').addEventListener('click', carregar);
+  box.addEventListener('click', async function(e){
+    var b = e.target.closest('button'), el = e.target.closest('.cd-item');
+    if (!b || !el) return;
+    var c = LISTA.filter(function(x){ return x.id === el.getAttribute('data-card'); })[0], msg = el.querySelector('.cd-msg');
+    if (b.hasAttribute('data-cd-v')){
+      var i = +b.getAttribute('data-cd-v'), arq = c.versoes[i].arquivo;
+      el.setAttribute('data-v', i); msg.textContent = '';
+      el.querySelectorAll('.segbtn').forEach(function(x){ x.classList.toggle('active', x === b); });
+      el.querySelector('.cd-thumb').href = url(arq); el.querySelector('img').src = url(arq);
+      var d = el.querySelector('[data-cd="baixar"]'); d.href = url(arq); d.setAttribute('download', arq);
+      return;
+    }
+    var a = c.versoes[+el.getAttribute('data-v')].arquivo;
+    try{
+      if (b.getAttribute('data-cd') === 'enviar'){
+        await navigator.share({ files: [new File([await pegar(a)], a, { type: 'image/png' })] });
+      } else {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pegar(a) })]);
+        msg.textContent = 'Copiado. No WhatsApp Web, cole com Ctrl+V.';
+      }
+    }catch(err){ if (!err || err.name !== 'AbortError') msg.textContent = 'Não deu certo. Use o botão Baixar.'; }
+  });
+})();
 
 /* ---------------- login / boot ---------------- */
 async function bootApp(){

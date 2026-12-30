@@ -1,0 +1,163 @@
+[
+  {
+    "id": "ano-novo",
+    "titulo": "Horário de Ano Novo",
+    "uso": "Quem perguntar se abre no feriado",
+    "grupo": "Avisos",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "ano-novo-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "ano-novo-story.png"
+      }
+    ],
+    "ate": "2027-01-02"
+  },
+  {
+    "id": "planos",
+    "titulo": "Todos os planos",
+    "uso": "Primeira resposta para quem pergunta o preço",
+    "grupo": "Planos",
+    "versoes": [
+      {
+        "nome": "Com preço",
+        "arquivo": "planos-story.png"
+      },
+      {
+        "nome": "Sem preço",
+        "arquivo": "planos-feed.png"
+      }
+    ]
+  },
+  {
+    "id": "musculacao",
+    "titulo": "Musculação",
+    "uso": "Quem está entre o Individual e o Família",
+    "grupo": "Planos",
+    "versoes": [
+      {
+        "nome": "Com preço",
+        "arquivo": "musculacao-story.png"
+      },
+      {
+        "nome": "Sem preço",
+        "arquivo": "musculacao-feed.png"
+      }
+    ]
+  },
+  {
+    "id": "house-nutri",
+    "titulo": "House Nutri",
+    "uso": "Quem quer treino com nutricionista",
+    "grupo": "Planos",
+    "versoes": [
+      {
+        "nome": "Com preço",
+        "arquivo": "house-nutri-story.png"
+      },
+      {
+        "nome": "Sem preço",
+        "arquivo": "house-nutri-feed.png"
+      }
+    ]
+  },
+  {
+    "id": "comece-aqui",
+    "titulo": "Comece aqui",
+    "uso": "Quem nunca treinou ou está voltando",
+    "grupo": "Informações",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "comece-aqui-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "comece-aqui-story.png"
+      }
+    ]
+  },
+  {
+    "id": "horario",
+    "titulo": "Horário de funcionamento",
+    "uso": "Quem pergunta a que horas abre",
+    "grupo": "Informações",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "horario-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "horario-story.png"
+      }
+    ]
+  },
+  {
+    "id": "convenios",
+    "titulo": "TotalPass e Wellhub",
+    "uso": "Quem pergunta se aceita convênio",
+    "grupo": "Informações",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "convenios-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "convenios-story.png"
+      }
+    ]
+  },
+  {
+    "id": "grade-aulas",
+    "titulo": "Aulas com horários",
+    "uso": "Quem pergunta o horário de uma aula",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "grade-aulas-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "grade-aulas-story.png"
+      }
+    ]
+  },
+  {
+    "id": "aulas",
+    "titulo": "Aulas coletivas",
+    "uso": "Quem quer saber quais aulas existem",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "aulas-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "aulas-story.png"
+      }
+    ]
+  },
+  {
+    "id": "funcional-kids",
+    "titulo": "Funcional kids",
+    "uso": "Pais que perguntam por aula infantil",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "funcional-kids-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "funcional-kids-story.png"
+      }
+    ]
+  }
+]
