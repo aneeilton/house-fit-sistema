@@ -671,9 +671,8 @@ window.initContabil = async function initContabil(){
     tx(brl(k.total), X1, 678, '800 48px', '#E05A00', 'right');
     /* recado */
     g.fillStyle = '#F6F4F1'; roundRect(g, X0 - 20, 770, X1 - X0 + 40, 170, 22); g.fill();
-    var por1000 = brl(10 * k.pct);
-    if (k.vendas > 0){ tx('Parabéns pelas vendas deste mês! 🧡', X0, 840, '700 28px', INK); tx('Cada R$ 1.000 em suplementos = ' + por1000 + ' a mais no salário.', X0, 890, '500 24px', MU); }
-    else { tx('Comissão de ' + pctTxt(k.pct) + ' em cada suplemento vendido.', X0, 840, '700 28px', INK); tx('No próximo mês, cada R$ 1.000 vendidos = ' + por1000 + ' a mais.', X0, 890, '500 24px', MU); }
+    if (k.vendas > 0){ tx('Parabéns! Suas vendas renderam ' + brl(k.comissao) + ' a mais 🧡', X0, 840, '700 28px', INK); tx('Toda venda de suplemento entra no seu pagamento.', X0, 890, '500 24px', MU); }
+    else { tx('Você ganha ' + pctTxt(k.pct) + ' de cada suplemento que vender.', X0, 840, '700 28px', INK); tx('Toda venda entra no seu próximo pagamento!', X0, 890, '500 24px', MU); }
     tx(EMPRESA + ' · obrigado pelo seu trabalho!', W/2, H - 60, '500 22px', MU, 'center');
     g.fillStyle = OR; g.fillRect(0, H - 12, W, 12);
     var blob = await new Promise(function(ok){ cv.toBlob(ok, 'image/png'); });
