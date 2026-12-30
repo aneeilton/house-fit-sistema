@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pesquisa de satisfação · House Fit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{ --or:#FF6E01; --or-esc:#D95A00; --or-cl:#FFF1E6; --ink:#141414; --mu:#6F6F6F; --linha:#E8E6E3; --fundo:#EDEBE8; --ok:#1E7B34; --ruim:#B42318; --neutro:#9A9A9A; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#1b1b1b;color:var(--ink);font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  .barra{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(20,20,20,.92);color:#fff;font-size:14px}
+  .barra select,.barra button{font:inherit;font-size:14px;border-radius:10px;border:1px solid #444;background:#2a2a2a;color:#fff;padding:7px 12px;cursor:pointer}
+  .barra button.pri{background:var(--or);border-color:var(--or);color:#141414;font-weight:700}
+  .barra .grp{display:flex;gap:8px;align-items:center}
+  .palco{position:fixed;inset:56px 0 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .slide{width:1280px;height:720px;background:#fff;position:absolute;left:50%;top:50%;transform-origin:center center;display:none;overflow:hidden;padding:64px 80px 70px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  .slide.on{display:block}
+  .slide .rod{position:absolute;left:80px;right:80px;bottom:28px;display:flex;justify-content:space-between;font-size:14px;color:var(--mu)}
+  .slide .rod b{color:var(--ink);font-weight:600}
+  .slide .faixa{position:absolute;left:0;right:0;bottom:0;height:8px;background:var(--or)}
+  .tag{display:inline-block;font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--or-esc)}
+  h1{font-size:72px;line-height:1.02;margin:18px 0 18px;font-weight:800;letter-spacing:-.02em}
+  h2{font-size:44px;line-height:1.1;margin:10px 0 8px;font-weight:800;letter-spacing:-.015em}
+  .lead{font-size:22px;color:var(--mu);margin:0 0 30px;line-height:1.45;max-width:980px}
+  /* capa */
+  .capa{background:var(--ink);color:#fff;padding:0}
+  .capa .esq{position:absolute;left:80px;top:80px;right:520px}
+  .capa .logo{background:#fff;border-radius:18px;padding:14px 20px;display:inline-block}
+  .capa .logo img{height:70px;display:block}
+  .capa h1{color:#fff;margin-top:70px}
+  .capa .lead{color:#c9c9c9}
+  .capa .dir{position:absolute;right:0;top:0;bottom:0;width:440px;background:var(--or);display:flex;flex-direction:column;justify-content:center;padding:0 56px;color:#141414}
+  .capa .dir .n{font-size:150px;font-weight:800;line-height:1;letter-spacing:-.04em}
+  .capa .dir .l{font-size:24px;font-weight:600;margin-top:10px;line-height:1.3}
+  .capa .rod{color:#9a9a9a;right:520px}
+  .capa .rod b{color:#fff}
+  /* números */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:26px}
+  .kpi{background:#F6F4F1;border-radius:22px;padding:28px 26px;min-height:250px;display:flex;flex-direction:column}
+  .kpi.dest{background:var(--or-cl)}
+  .kpi .rot{font-size:17px;font-weight:600;color:var(--mu)}
+  .kpi .v{font-size:76px;font-weight:800;letter-spacing:-.03em;margin:14px 0 6px;line-height:1}
+  .kpi .v small{font-size:30px;color:var(--mu);font-weight:700}
+  .kpi .s{font-size:17px;color:var(--mu);line-height:1.4;margin-top:auto}
+  .kpi .d{font-size:16px;font-weight:700;margin-top:8px}
+  .d.up{color:var(--ok)} .d.down{color:var(--ruim)} .d.eq{color:var(--mu)}
+  /* barras */
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:20px}
+  .bloco h3{font-size:24px;margin:0 0 6px;font-weight:700}
+  .bloco .s{font-size:17px;color:var(--mu);margin:0 0 22px}
+  .bar{display:grid;grid-template-columns:96px 1fr 120px;align-items:center;gap:14px;margin:0 0 16px;font-size:19px}
+  .bar .t{font-weight:600}
+  .bar .trk{height:30px;background:#F1EFEC;border-radius:8px;overflow:hidden}
+  .bar .trk i{display:block;height:100%;background:var(--or);border-radius:8px}
+  .bar .val{text-align:right;font-variant-numeric:tabular-nums;color:var(--mu)} .bar .val b{color:var(--ink)}
+  .pilha{display:flex;height:56px;border-radius:12px;overflow:hidden;margin:4px 0 22px;background:#F1EFEC}
+  .pilha i{display:block;height:100%}
+  .leg{display:grid;gap:14px}
+  .leg div{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;font-size:19px}
+  .leg span.c{width:18px;height:18px;border-radius:5px}
+  .leg .val{font-variant-numeric:tabular-nums;font-weight:700}
+  .leg small{display:block;color:var(--mu);font-size:15px;font-weight:500}
+  /* áreas */
+  .areas{margin-top:16px}
+  .arow{display:grid;grid-template-columns:330px 1fr 120px 130px;gap:18px;align-items:center;padding:13px 0;border-top:1px solid var(--linha);font-size:20px}
+  .arow:first-child{border-top:0}
+  .arow.h{font-size:14px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;padding-bottom:6px}
+  .arow .trk{height:22px;background:#F1EFEC;border-radius:6px;overflow:hidden}.arow .trk i{display:block;height:100%;background:var(--ink);border-radius:6px}
+  .arow .num{text-align:right;font-variant-numeric:tabular-nums}
+  .arow .nota{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  /* comentários */
+  .coms{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}
+  .com{background:#F6F4F1;border-radius:18px;padding:22px 26px;border-left:6px solid var(--or)}
+  .com.ruim{border-left-color:var(--ruim);background:#FBF0EF}
+  .com p{margin:0 0 12px;font-size:20px;line-height:1.45}
+  .com .m{font-size:15px;color:var(--mu);font-weight:600}
+  .vazio{margin-top:40px;background:#F6F4F1;border-radius:22px;padding:46px 50px;font-size:26px;line-height:1.45;color:var(--ink)}
+  .vazio b{color:var(--ok)}
+  /* próximos passos */
+  .passos{margin:26px 0 0;padding:0;list-style:none;display:grid;gap:18px}
+  .passos li{display:grid;grid-template-columns:58px 1fr;gap:20px;align-items:start;font-size:23px;line-height:1.4}
+  .passos li b.k{width:58px;height:58px;border-radius:50%;background:var(--or);color:#141414;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+  .passos li small{display:block;color:var(--mu);font-size:18px;margin-top:2px}
+  .funil h3{font-size:24px;margin:0 0 14px;font-weight:800}
+  .fe{margin:0 0 8px}.fe .fl{display:flex;justify-content:space-between;font-size:18px;margin-bottom:4px}.fe .fl b{font-size:22px;font-variant-numeric:tabular-nums}
+  .fe .trk{height:18px;background:#F1EFEC;border-radius:6px;overflow:hidden}.fe .trk i{display:block;height:100%;border-radius:6px}
+  .fe small{display:block;font-size:14px;color:var(--mu);margin-top:4px}
+  .vis-tot{margin-top:14px;background:var(--or-cl);border-radius:16px;padding:14px 24px;font-size:19px}
+  .fim{background:var(--or);padding:0}
+  .fim .c{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 110px}
+  .fim h1{font-size:96px;margin:0 0 20px}
+  .fim .lead{color:#3b2412;font-size:26px}
+  .fim .logo{position:absolute;right:80px;bottom:60px;background:#fff;border-radius:16px;padding:12px 18px}
+  .fim .logo img{height:58px;display:block}
+  .aviso{color:#fff;text-align:center;padding:120px 20px;font-size:18px;line-height:1.5}
+  .aviso a{color:var(--or)}
+  .nav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:10px;z-index:6}
+  .nav button{width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:22px;cursor:pointer}
+  .cont{color:#ccc;font-size:14px;min-width:60px;text-align:center}
+  @media (max-width:700px){ .barra .ttl{display:none} }
+  @media print{
+    @page{ size:1280px 720px; margin:0 }
+    html,body{background:#fff}
+    .barra,.nav{display:none!important}
+    .palco{position:static;display:block;overflow:visible}
+    .slide{display:block!important;position:relative;left:auto;top:auto;transform:none!important;box-shadow:none;page-break-after:always;break-after:page}
+    .slide:last-child{page-break-after:auto;break-after:auto}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div class="barra">
+  <div class="grp"><b class="ttl">Relatório de satisfação</b><select id="mes"></select></div>
+  <div class="grp"><span class="cont" id="cont"></span><button class="pri" id="pdf">Salvar PDF</button></div>
+</div>
+<div class="palco" id="palco"><div class="aviso">Carregando a pesquisa…</div></div>
+<div class="nav"><button id="ant" aria-label="Slide anterior">‹</button><button id="prox" aria-label="Próximo slide">›</button></div>
+
+<script>
+var sb = supabase.createClient('https://xnbmepazmxzumgilmsjn.supabase.co', 'sb_publishable_AhO8fmSHDYJZKzcoLPi09g_HBlzmtPJ');
+var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+var ORIGEM = { qrcode:'Cartaz na recepção', aparelho:'Adesivo nos aparelhos', adesivo:'Adesivos nas áreas', convidado:'Convidados', experimental:'Aula experimental' };
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function p2(x){ return String(x).padStart(2,'0'); }
+function ymHoje(){ var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth()+1); }
+function ymAnt(ym){ var y = +ym.slice(0,4), m = +ym.slice(5,7) - 1; if (m < 1){ m = 12; y--; } return y + '-' + p2(m); }
+function nomeMes(ym, cap){ var t = MES[+ym.slice(5,7)-1]; return (cap ? t.charAt(0).toUpperCase() + t.slice(1) : t) + ' de ' + ym.slice(0,4); }
+function f1(x){ return x == null ? '—' : x.toLocaleString('pt-BR', { minimumFractionDigits:1, maximumFractionDigits:1 }); }
+function pc(a, b){ return b ? Math.round(a / b * 100) : 0; }
+function ymDe(ts){ var d = new Date(ts); return d.getFullYear() + '-' + p2(d.getMonth()+1); }
+
+var TODAS = [], YM = new URLSearchParams(location.search).get('m') || ymHoje(), atual = 0, slides = [];
+
+function calc(L){
+  var notas = L.filter(function(r){ return r.nota >= 1 && r.nota <= 5; }), nps = L.filter(function(r){ return r.recomendaria != null; });
+  var prom = nps.filter(function(r){ return r.recomendaria >= 9; }).length, det = nps.filter(function(r){ return r.recomendaria <= 6; }).length;
+  return {
+    n: L.length, notas: notas,
+    media: notas.length ? notas.reduce(function(a, r){ return a + r.nota; }, 0) / notas.length : null,
+    satisf: notas.length ? pc(notas.filter(function(r){ return r.nota >= 4; }).length, notas.length) : null,
+    nNps: nps.length, prom: prom, det: det, neu: nps.length - prom - det,
+    nps: nps.length ? Math.round((prom - det) / nps.length * 100) : null,
+    retorno: L.filter(function(r){ return r.quer_retorno; }).length
+  };
+}
+function delta(a, b, suf, casas){
+  if (a == null || b == null) return '';
+  var d = a - b, t = casas ? d.toLocaleString('pt-BR', { minimumFractionDigits:casas, maximumFractionDigits:casas }) : String(Math.round(d));
+  if (Math.abs(d) < (casas ? 0.05 : 0.5)) return '<div class="d eq">igual ao mês anterior</div>';
+  return '<div class="d ' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ +' : '▼ ') + t + (suf || '') + ' vs. mês anterior</div>';
+}
+function npsRotulo(v){ return v == null ? '' : v >= 75 ? 'Excelente' : v >= 50 ? 'Muito bom' : v >= 0 ? 'Razoável' : 'Crítico'; }
+
+function montar(){
+  var L = TODAS.filter(function(r){ return ymDe(r.criado_em) === YM; }), P = TODAS.filter(function(r){ return ymDe(r.criado_em) === ymAnt(YM); });
+  var k = calc(L), kp = calc(P), mm = nomeMes(YM, true), S = [];
+  var pg = 1, rod = function(){ pg++; return '<div class="rod"><span><b>House Fit</b> · Pesquisa de satisfação · ' + mm + '</span><span>' + pg + '</span></div><div class="faixa"></div>'; };
+
+  /* 1 capa */
+  S.push('<section class="slide capa"><div class="esq"><div class="logo"><img src="logo-housefit.png" alt="House Fit"></div>'
+    + '<h1>Pesquisa de satisfação</h1><p class="lead">' + mm + ' · o que os alunos e visitantes disseram sobre a academia. Relatório para a equipe e a direção.</p></div>'
+    + '<div class="dir"><div class="n">' + k.n + '</div><div class="l">' + (k.n === 1 ? 'resposta' : 'respostas') + ' no mês' + (k.media != null ? '<br>nota média ' + f1(k.media) + ' de 5' : '') + '</div></div>'
+    + '<div class="rod"><span><b>House Fit</b> · Gestão House</span></div></section>');
+
+  if (!k.n){
+    S.push('<section class="slide"><span class="tag">' + mm + '</span><h2>Nenhuma resposta neste mês</h2><div class="vazio">Ainda não chegaram respostas da pesquisa em ' + nomeMes(YM) + '. Vale lembrar os alunos do QR code na recepção e nas áreas da academia.</div>' + rod() + '</section>');
+    return S;
+  }
+
+  /* 2 números */
+  S.push('<section class="slide"><span class="tag">Resumo do mês</span><h2>Como os alunos avaliaram a House Fit</h2>'
+    + '<div class="kpis">'
+    + '<div class="kpi dest"><span class="rot">Nota média</span><div class="v">' + f1(k.media) + '<small> /5</small></div><div class="s">de ' + k.notas.length + ' avaliações</div>' + delta(k.media, kp.media, '', 1) + '</div>'
+    + '<div class="kpi"><span class="rot">Satisfeitos</span><div class="v">' + (k.satisf != null ? k.satisf + '%' : '—') + '</div><div class="s">deram nota 4 ou 5</div>' + delta(k.satisf, kp.satisf, ' p.p.') + '</div>'
+    + '<div class="kpi"><span class="rot">Indicação (NPS)</span><div class="v">' + (k.nps != null ? k.nps : '—') + '</div><div class="s">' + (k.nps != null ? npsRotulo(k.nps) + ' · vai de −100 a 100' : 'sem respostas') + '</div>' + delta(k.nps, kp.nps, '') + '</div>'
+    + '<div class="kpi"><span class="rot">Respostas</span><div class="v">' + k.n + '</div><div class="s">' + (kp.n ? kp.n + ' no mês anterior' : 'primeiro mês da pesquisa') + '</div></div>'
+    + '</div>' + rod() + '</section>');
+
+  /* visitantes */
+  S.push(slideVisitantes(L, rod));
+
+  /* 3 notas + indicação */
+  var dist = [5,4,3,2,1].map(function(v){ return [v, k.notas.filter(function(r){ return r.nota === v; }).length]; }), mx = Math.max.apply(null, dist.map(function(x){ return x[1]; })) || 1;
+  var barras = dist.map(function(x){ return '<div class="bar"><span class="t">' + '★'.repeat(x[0]) + '</span><span class="trk"><i style="width:' + (x[1] / mx * 100) + '%"></i></span><span class="val"><b>' + x[1] + '</b> · ' + pc(x[1], k.notas.length) + '%</span></div>'; }).join('');
+  var pil = k.nNps ? '<div class="pilha"><i style="width:' + pc(k.prom, k.nNps) + '%;background:var(--ok)"></i><i style="width:' + pc(k.neu, k.nNps) + '%;background:var(--neutro)"></i><i style="width:' + pc(k.det, k.nNps) + '%;background:var(--ruim)"></i></div>'
+    + '<div class="leg"><div><span class="c" style="background:var(--ok)"></span><span>Indicariam com certeza<small>notas 9 e 10</small></span><span class="val">' + k.prom + ' · ' + pc(k.prom, k.nNps) + '%</span></div>'
+    + '<div><span class="c" style="background:var(--neutro)"></span><span>Neutros<small>notas 7 e 8</small></span><span class="val">' + k.neu + ' · ' + pc(k.neu, k.nNps) + '%</span></div>'
+    + '<div><span class="c" style="background:var(--ruim)"></span><span>Não indicariam<small>notas de 0 a 6</small></span><span class="val">' + k.det + ' · ' + pc(k.det, k.nNps) + '%</span></div></div>' : '<div class="lead">Ninguém respondeu esta pergunta no mês.</div>';
+  S.push('<section class="slide"><span class="tag">Notas</span><h2>Como ficaram as notas</h2>'
+    + '<div class="duas"><div class="bloco"><h3>Nota para a academia</h3><p class="s">Quantas pessoas deram cada nota, de 1 a 5</p>' + barras + '</div>'
+    + '<div class="bloco"><h3>Indicariam a House Fit?</h3><p class="s">Nota de 0 a 10 para indicar a um amigo</p>' + pil + '</div></div>' + rod() + '</section>');
+
+  /* 4 por área */
+  var A = {}; L.forEach(function(r){ var a = r.area || 'Sem área marcada'; (A[a] = A[a] || []).push(r); });
+  var al = Object.keys(A).map(function(a){ var nn = A[a].filter(function(r){ return r.nota; }); return { a: a, n: A[a].length, m: nn.length ? nn.reduce(function(s, r){ return s + r.nota; }, 0) / nn.length : null }; }).sort(function(x, y){ return y.n - x.n || (y.m || 0) - (x.m || 0); }).slice(0, 8);
+  var amx = Math.max.apply(null, al.map(function(x){ return x.n; })) || 1;
+  S.push('<section class="slide"><span class="tag">Áreas</span><h2>Sobre o que falaram</h2><p class="lead" style="margin-bottom:10px">A área que a pessoa marcou ao responder e a nota média de cada uma.</p>'
+    + '<div class="areas"><div class="arow h"><span>Área</span><span></span><span class="num">Respostas</span><span class="nota">Nota média</span></div>'
+    + al.map(function(x){ return '<div class="arow"><span>' + esc(x.a) + '</span><span class="trk"><i style="width:' + (x.n / amx * 100) + '%"></i></span><span class="num">' + x.n + '</span><span class="nota" style="color:' + (x.m != null && x.m < 4 ? 'var(--ruim)' : 'var(--ink)') + '">' + (x.m != null ? f1(x.m) : '—') + '</span></div>'; }).join('')
+    + '</div>' + rod() + '</section>');
+
+  /* 5 origem */
+  var O = {}; L.forEach(function(r){ var o = ORIGEM[r.origem] || 'Outros'; O[o] = (O[o] || 0) + 1; });
+  var ol = Object.keys(O).sort(function(a, b){ return O[b] - O[a]; }), omx = Math.max.apply(null, ol.map(function(o){ return O[o]; })) || 1;
+  S.push('<section class="slide"><span class="tag">Participação</span><h2>De onde vieram as respostas</h2><p class="lead">Por onde cada pessoa chegou à pesquisa: QR code nas áreas da academia ou mensagem depois da visita.</p>'
+    + '<div style="max-width:900px">' + ol.map(function(o){ return '<div class="bar" style="grid-template-columns:300px 1fr 120px"><span class="t">' + esc(o) + '</span><span class="trk"><i style="width:' + (O[o] / omx * 100) + '%;background:var(--ink)"></i></span><span class="val"><b>' + O[o] + '</b> · ' + pc(O[o], k.n) + '%</span></div>'; }).join('') + '</div>' + rod() + '</section>');
+
+  /* 6 elogios / 7 atenção */
+  var comBom = L.filter(function(r){ return r.comentario && String(r.comentario).trim() && (r.nota || 0) >= 4 && !(r.recomendaria != null && r.recomendaria <= 6); }).slice(-6).reverse();
+  var comRuim = L.filter(function(r){ return r.comentario && String(r.comentario).trim() && ((r.nota && r.nota <= 3) || (r.recomendaria != null && r.recomendaria <= 6)); }).slice(-6).reverse();
+  var ruinsSemCom = L.filter(function(r){ return (r.nota && r.nota <= 3) || (r.recomendaria != null && r.recomendaria <= 6); }).length;
+  function cartao(r, ruim){ var t = String(r.comentario).trim(); if (t.length > 230) t = t.slice(0, 227) + '…'; return '<div class="com' + (ruim ? ' ruim' : '') + '"><p>“' + esc(t) + '”</p><div class="m">' + esc(r.area || 'Sem área') + (r.nota ? ' · nota ' + r.nota + '/5' : '') + (r.recomendaria != null ? ' · indicaria ' + r.recomendaria + '/10' : '') + '</div></div>'; }
+  S.push('<section class="slide"><span class="tag">O que elogiaram</span><h2>O que está funcionando</h2>'
+    + (comBom.length ? '<div class="coms">' + comBom.slice(0, 4).map(function(r){ return cartao(r); }).join('') + '</div>' : '<div class="vazio">Ninguém deixou comentário com nota alta neste mês. As notas falam por si: <b>' + (k.satisf != null ? k.satisf + '% satisfeitos' : '') + '</b>.</div>')
+    + rod() + '</section>');
+  S.push('<section class="slide"><span class="tag">Pontos de atenção</span><h2>O que podemos melhorar</h2>'
+    + (comRuim.length ? '<div class="coms">' + comRuim.slice(0, 4).map(function(r){ return cartao(r, true); }).join('') + '</div>'
+      : ruinsSemCom ? '<div class="vazio">' + ruinsSemCom + (ruinsSemCom === 1 ? ' pessoa deu' : ' pessoas deram') + ' nota baixa, mas sem deixar comentário. Vale olhar as áreas com nota abaixo de 4.</div>'
+      : '<div class="vazio"><b>Nenhuma avaliação negativa neste mês.</b><br>Ninguém deu nota 3 ou menor, nem disse que não indicaria a academia.</div>')
+    + rod() + '</section>');
+
+  /* 8 próximos passos */
+  var pior = al.filter(function(x){ return x.m != null && x.a !== 'Sem área marcada'; }).sort(function(x, y){ return x.m - y.m; })[0];
+  var P8 = [];
+  if (comRuim.length || ruinsSemCom) P8.push(['Tratar os pontos de atenção', 'Conversar sobre ' + ((comRuim.length || ruinsSemCom) === 1 ? 'a avaliação baixa' : 'as ' + (comRuim.length || ruinsSemCom) + ' avaliações baixas') + ' e decidir o que muda em ' + nomeMes(ymProx(YM)) + '.']);
+  if (pior && pior.m < 4.5) P8.push(['Olhar de perto: ' + pior.a, 'Foi a área com a menor nota do mês (' + f1(pior.m) + ').']);
+  if (k.retorno) P8.push(['Dar retorno a quem pediu', k.retorno + (k.retorno === 1 ? ' pessoa pediu' : ' pessoas pediram') + ' que a academia entrasse em contato. O contato está no Gestão House.']);
+  P8.push(['Manter o que está dando certo', comBom.length ? 'Compartilhar os elogios com quem foi citado.' : 'Manter o atendimento e a rotina que deram ' + (k.satisf != null ? k.satisf + '% de satisfeitos' : 'estes resultados') + '.']);
+  var VV = VIS.filter(function(v){ return String(v.data || '').slice(0,7) === YM; }), vAl = VV.filter(function(v){ return v.virou_aluno; }).length, vPend = VV.filter(function(v){ return !v.mensagem_enviada; }).length;
+  if (VV.length) P8.splice(Math.min(P8.length, 1), 0, ['Converter os visitantes', VV.length + ' visitantes no mês e ' + vAl + ' ' + (vAl === 1 ? 'virou aluno' : 'viraram alunos') + '. Cada aula, atendimento e mensagem depois da visita conta.' + (vPend ? ' Ainda falta enviar a pesquisa para ' + vPend + '.' : '')]);
+  P8.push(['Mais respostas no próximo mês', 'Meta: ' + Math.max(k.n + 5, Math.ceil(k.n * 1.5)) + ' respostas. Lembrar os alunos do QR code e enviar a pesquisa a todo visitante.']);
+  S.push('<section class="slide"><span class="tag">Próximos passos</span><h2>O que fazer a partir daqui</h2><ul class="passos">'
+    + P8.slice(0, 5).map(function(x, i){ return '<li><b class="k">' + (i + 1) + '</b><span>' + esc(x[0]) + '<small>' + esc(x[1]) + '</small></span></li>'; }).join('') + '</ul>' + rod() + '</section>');
+
+  /* 9 fim */
+  S.push('<section class="slide fim"><div class="c"><h1>Obrigado, equipe!</h1><p class="lead">Cada nota boa é fruto do trabalho de vocês no dia a dia da House Fit. 🧡</p></div><div class="logo"><img src="logo-housefit.png" alt="House Fit"></div></section>');
+  return S;
+}
+var VIS = [];
+function funil(tit, V, resp, cor){
+  var n = V.length, env = V.filter(function(v){ return v.mensagem_enviada; }).length, al = V.filter(function(v){ return v.virou_aluno; }).length;
+  var E = [['Vieram à academia', n, ''], ['Receberam a pesquisa', env, n ? pc(env, n) + '%' : ''], ['Responderam a pesquisa', resp, env ? pc(resp, env) + '% de quem recebeu' : ''], ['Viraram alunos', al, n ? pc(al, n) + '% de conversão' : '']];
+  var mx = Math.max(n, 1);
+  return '<div class="funil"><h3>' + tit + '</h3>' + E.map(function(e, i){ return '<div class="fe"><div class="fl"><span>' + e[0] + '</span><b>' + e[1] + '</b></div><div class="trk"><i style="width:' + (e[1] / mx * 100) + '%;background:' + (i === 3 ? 'var(--ok)' : cor) + '"></i></div>' + (e[2] ? '<small>' + e[2] + '</small>' : '<small>&nbsp;</small>') + '</div>'; }).join('') + '</div>';
+}
+function slideVisitantes(L, rod){
+  var V = VIS.filter(function(v){ return String(v.data || '').slice(0,7) === YM; }), Vp = VIS.filter(function(v){ return String(v.data || '').slice(0,7) === ymAnt(YM); });
+  var C = V.filter(function(v){ return v.tipo === 'convidado'; }), X = V.filter(function(v){ return v.tipo === 'experimental'; });
+  var rc = L.filter(function(r){ return r.origem === 'convidado'; }).length, rx = L.filter(function(r){ return r.origem === 'experimental'; }).length;
+  var al = V.filter(function(v){ return v.virou_aluno; }).length;
+  return '<section class="slide"><span class="tag">Visitantes</span><h2>Convidados e aulas experimentais</h2>'
+    + '<p class="lead" style="margin-bottom:18px"><b style="color:var(--ink)">' + V.length + ' visitantes</b> no mês' + (Vp.length ? ' (' + Vp.length + ' no mês anterior)' : '') + '. Cada um é um possível aluno, e a opinião deles também entra nesta pesquisa.</p>'
+    + (V.length ? '<div class="duas" style="gap:48px;margin-top:0">' + funil('Convidados · ' + C.length, C, rc, 'var(--ink)') + funil('Aula experimental · ' + X.length, X, rx, 'var(--or)') + '</div>'
+      + '<div class="vis-tot">' + (al ? '<b>' + al + (al === 1 ? ' visitante virou aluno' : ' visitantes viraram alunos') + '</b> neste mês' : '<b>Nenhum visitante marcado como aluno</b> ainda neste mês') + ' · marcado na Recepção, em Visitantes.</div>'
+      : '<div class="vazio">Nenhum visitante registrado na Recepção neste mês.</div>')
+    + rod() + '</section>';
+}
+function ymProx(ym){ var y = +ym.slice(0,4), m = +ym.slice(5,7) + 1; if (m > 12){ m = 1; y++; } return y + '-' + p2(m); }
+
+function encaixar(){
+  var p = document.getElementById('palco'), w = p.clientWidth - 24, h = p.clientHeight - 80, s = Math.min(w / 1280, h / 720);
+  document.querySelectorAll('.slide').forEach(function(el){ el.style.transform = 'translate(-50%,-50%) scale(' + s + ')'; });
+}
+function mostrar(i){
+  slides = document.querySelectorAll('.slide'); atual = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach(function(el, j){ el.classList.toggle('on', j === atual); });
+  document.getElementById('cont').textContent = (atual + 1) + ' / ' + slides.length;
+}
+function desenhar(){
+  document.getElementById('palco').innerHTML = montar().join('');
+  document.title = 'Pesquisa de satisfação · ' + nomeMes(YM, true) + ' · House Fit';
+  encaixar(); mostrar(0);
+}
+function preencherMeses(){
+  var ms = {}; ms[ymHoje()] = 1; ms[YM] = 1; TODAS.forEach(function(r){ ms[ymDe(r.criado_em)] = 1; });
+  var sel = document.getElementById('mes');
+  sel.innerHTML = Object.keys(ms).sort().reverse().map(function(m){ return '<option value="' + m + '"' + (m === YM ? ' selected' : '') + '>' + nomeMes(m, true) + '</option>'; }).join('');
+}
+
+document.getElementById('mes').addEventListener('change', function(e){ YM = e.target.value; history.replaceState(null, '', '?m=' + YM); desenhar(); });
+document.getElementById('ant').onclick = function(){ mostrar(atual - 1); };
+document.getElementById('prox').onclick = function(){ mostrar(atual + 1); };
+document.getElementById('pdf').onclick = function(){ window.print(); };
+document.addEventListener('keydown', function(e){ if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') mostrar(atual + 1); if (e.key === 'ArrowLeft' || e.key === 'PageUp') mostrar(atual - 1); });
+var x0 = null; document.getElementById('palco').addEventListener('touchstart', function(e){ x0 = e.touches[0].clientX; }, { passive:true });
+document.getElementById('palco').addEventListener('touchend', function(e){ if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) mostrar(atual + (dx < 0 ? 1 : -1)); x0 = null; });
+window.addEventListener('resize', encaixar);
+
+(async function(){
+  var s = await sb.auth.getSession();
+  if (!s.data || !s.data.session){ document.getElementById('palco').innerHTML = '<div class="aviso">Abra este relatório pelo Gestão House (Equipe → Satisfação → Relatório), já com login feito.<br><a href="index.html">Ir para o Gestão House</a></div>'; return; }
+  var r = await sb.from('satisfacao_respostas').select('criado_em,nota,recomendaria,area,comentario,quer_retorno,origem').order('criado_em', { ascending: true });
+  if (r.error){ document.getElementById('palco').innerHTML = '<div class="aviso">Não consegui ler as respostas agora. Tente de novo em instantes.</div>'; return; }
+  TODAS = (r.data || []).filter(function(x){ return x.origem !== 'teste'; });
+  var rv = await sb.from('visitantes').select('tipo,data,mensagem_enviada,virou_aluno');
+  VIS = rv.error ? [] : (rv.data || []);
+  preencherMeses(); desenhar();
+})();
+</script>
+</body>
+</html>

@@ -5374,6 +5374,8 @@ window.initSatisfacao = async function initSatisfacao(){
     h += '<div class="kpi"><h4>Não lidas</h4><div class="v">' + window.satisfacaoResumoAtual.naoLidas + '</div></div>';
     if (nps != null) h += '<div class="kpi"><h4>Indicação (NPS)</h4><div class="v">' + nps + '</div></div>';
     h += '</div>';
+    var ymRel = hojeISO().slice(0,7);
+    h += '<div class="card"><h3>Relatório do mês</h3><div class="cardsub">Apresentação da pesquisa do mês, pronta para mostrar ou enviar em PDF para a equipe e a direção. Não mostra nome nem telefone de quem respondeu.</div><div class="mod-linha"><a class="btn-dash" href="relatorio-satisfacao.html?m=' + ymRel + '" target="_blank" rel="noopener">Relatório</a></div></div>';
     h += '<div class="card"><h3>QR code da pesquisa</h3><div class="cardsub">O aluno aponta a câmera, responde no celular e a resposta aparece aqui na hora.' + (avisoFonte ? ' ' + esc(avisoFonte) : '') + '</div>';
     h += '<div class="mod-linha"><a class="btn-dash" href="qrcode-pesquisa.html" target="_blank" rel="noopener">Cartaz A4</a> <a class="btn-dash" href="qrcode-adesivos.html" target="_blank" rel="noopener">6 adesivos por folha (áreas da academia)</a> <a class="mod-mini" href="pesquisa.html?o=teste" target="_blank" rel="noopener">ver a pesquisa</a></div></div>';
 
