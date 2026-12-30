@@ -271,5 +271,85 @@
         "arquivo": "nutri-mario-story.png"
       }
     ]
+  },
+  {
+    "id": "placar-zerado",
+    "titulo": "Semana nova, placar zerado",
+    "uso": "Segunda-feira",
+    "grupo": "Motivação",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "placar-zerado-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "placar-zerado-story.png"
+      }
+    ]
+  },
+  {
+    "id": "hora-marcada",
+    "titulo": "Treino tem hora marcada",
+    "uso": "Domingo à noite ou segunda-feira",
+    "grupo": "Motivação",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "hora-marcada-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "hora-marcada-story.png"
+      }
+    ]
+  },
+  {
+    "id": "metade-ja-foi",
+    "titulo": "Metade já foi",
+    "uso": "Quarta-feira",
+    "grupo": "Motivação",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "metade-ja-foi-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "metade-ja-foi-story.png"
+      }
+    ]
+  },
+  {
+    "id": "sextou",
+    "titulo": "Sextou. Treinou?",
+    "uso": "Sexta-feira, menos em feriado",
+    "grupo": "Motivação",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "sextou-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "sextou-story.png"
+      }
+    ]
+  },
+  {
+    "id": "sem-vontade",
+    "titulo": "Sem vontade? Venha assim mesmo",
+    "uso": "Qualquer dia",
+    "grupo": "Motivação",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "sem-vontade-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "sem-vontade-story.png"
+      }
+    ]
   }
 ]
