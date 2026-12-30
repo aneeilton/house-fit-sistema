@@ -18,7 +18,7 @@ window.initContabil = async function initContabil(){
   var EMPRESA = 'House Fit';
   var OFFICE = { nome:'Pontual Contabilidade', curto:'Pontual', whats:'5575999511407', email:'deborahpontualcontabilidade@gmail.com', prazo:25 };
   var PAINEL = { url:'https://wpviywngfxfwydxzdtos.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indwdml5d25nZnhmd3lkeHpkdG9zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNjYzNDksImV4cCI6MjEwNDY0MjM0OX0.Tf2nwafl3AxeRL6gpBKeTr8F6iQy3Krrc85kRs07cIg' };
-  var LEI = { i42:'2026-12-11', i40:'2027-12-16' };
+  var LEI = { i42:'2026-12-11', i40:'2028-01-01' };
   var PISO = 1621;
   var DOW = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
   var DOWL = ['segunda','terça','quarta','quinta','sexta','sábado','domingo'];
@@ -114,7 +114,7 @@ window.initContabil = async function initContabil(){
       else if (total && n(f.salario) < prop - 0.5) bad('Salário de ' + brl(f.salario) + ' abaixo do mínimo para ' + fH(total) + ' semanais (' + brl(prop) + ').');
     } else {
       if (!f.salario) warn('Valor da bolsa não informado.');
-      warn('Estágio: precisa de termo de compromisso com a escola, seguro contra acidentes e recesso de 30 dias por ano (Lei 11.788).');
+      if (!(f.dados && f.dados.estagio_docs)) warn('Estágio: confirme o termo de compromisso com a escola, o seguro contra acidentes e o recesso de 30 dias por ano (Lei 11.788). Marque no cadastro quando estiver em dia.');
     }
     if (!f.cpf) warn('CPF não informado: a ' + OFFICE.curto + ' precisa dele para o eSocial.');
     if (!c.contrato_assinado && !est) warn('Contrato de trabalho não marcado como assinado (aba Equipe).');
@@ -414,6 +414,7 @@ window.initContabil = async function initContabil(){
       }
       h += '</div>';
       h += '<div class="mod-linha"><button class="mod-mini" data-ct-rep="1" style="font-weight:600;color:var(--series-1)">Repetir o horário de segunda de terça a sexta</button></div>';
+      if (c.vinculo === 'estagio') h += '<label class="colab-chk" style="display:block;margin-top:8px;font-size:13.5px"><input type="checkbox" id="ct-estdocs"' + (dd.estagio_docs ? ' checked' : '') + '> Termo de compromisso, seguro contra acidentes e recesso em dia</label>';
       h += '<label class="colab-chk" style="display:block;margin-top:8px;font-size:13.5px"><input type="checkbox" id="ct-sabrod"' + (dd.sab_rodizio ? ' checked' : '') + '> Sábado em rodízio: trabalha só nos sábados em que está na Escala do mês (aba Escala)</label>';
       if (c.vinculo === 'clt') h += '<div class="mod-linha" style="margin-bottom:6px"><span class="cardsub" style="margin:0">Documentos com estes horários, salário e função:</span><button class="mod-mini" data-ct-contr="contrato" data-id="' + esc(c.id) + '">contrato de experiência (PDF)</button><button class="mod-mini" data-ct-contr="aditivo" data-id="' + esc(c.id) + '">aditivo de jornada (PDF)</button></div>';
       h += '<div class="mod-linha"><button class="btn-dash" data-ct-salvar="' + esc(c.id) + '">Salvar</button><button class="mod-mini" data-ct-toggle="' + esc(c.id) + '">fechar</button></div></div>';
@@ -931,7 +932,7 @@ window.initContabil = async function initContabil(){
     if (D.ctSalvar){
       var id = D.ctSalvar, f = S.fun[id] || {}, J = lerJornada(), bad = J.some(function(j){ return j && !(j.e1 && j.s2); });
       if (bad){ msg('Algum dia está com entrada ou saída faltando.'); return; }
-      var sal = (document.getElementById('ct-sal') || {}).value || '', row = { colaborador_id:id, salario: sal ? n(sal.replace(/\./g,'').replace(',','.')) : null, cpf: ((document.getElementById('ct-cpf')||{}).value || '').trim() || null, pis: ((document.getElementById('ct-pis')||{}).value || '').trim() || null, jornada:J, dados: Object.assign({}, f.dados || {}, { ferias_ate: (document.getElementById('ct-fer')||{}).value || null, sab_rodizio: !!(document.getElementById('ct-sabrod')||{}).checked }), atualizado_em: new Date().toISOString() };
+      var sal = (document.getElementById('ct-sal') || {}).value || '', row = { colaborador_id:id, salario: sal ? n(sal.replace(/\./g,'').replace(',','.')) : null, cpf: ((document.getElementById('ct-cpf')||{}).value || '').trim() || null, pis: ((document.getElementById('ct-pis')||{}).value || '').trim() || null, jornada:J, dados: Object.assign({}, f.dados || {}, { ferias_ate: (document.getElementById('ct-fer')||{}).value || null, sab_rodizio: !!(document.getElementById('ct-sabrod')||{}).checked }, document.getElementById('ct-estdocs') ? { estagio_docs: !!document.getElementById('ct-estdocs').checked } : {}), atualizado_em: new Date().toISOString() };
       if (f.salario && row.salario != null && row.salario < n(f.salario) && !window.confirm('O salário novo é menor que o anterior. Reduzir salário é proibido na mudança para a 5x2. Salvar mesmo assim?')) return;
       t.disabled = true; var r = await sb.from('contabil_func').upsert(row); t.disabled = false;
       if (r.error){ msg('Erro ao salvar: ' + r.error.message); return; }
