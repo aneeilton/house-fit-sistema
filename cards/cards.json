@@ -145,6 +145,86 @@
     ]
   },
   {
+    "id": "muay-thai",
+    "titulo": "Muay thai",
+    "uso": "Segunda e quarta, 18:40, com Tico Dantas",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "muay-thai-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "muay-thai-story.png"
+      }
+    ]
+  },
+  {
+    "id": "ritbox",
+    "titulo": "Ritbox",
+    "uso": "Segunda e quarta, 19:40, com Suellen",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "ritbox-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "ritbox-story.png"
+      }
+    ]
+  },
+  {
+    "id": "bale",
+    "titulo": "Balé",
+    "uso": "Segunda e quarta, 17:40, com Emilly",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "bale-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "bale-story.png"
+      }
+    ]
+  },
+  {
+    "id": "funcional",
+    "titulo": "Funcional",
+    "uso": "Terça e quinta, 05:30 e 18:40, com Nataly",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "funcional-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "funcional-story.png"
+      }
+    ]
+  },
+  {
+    "id": "danca-ritmos",
+    "titulo": "Dança ritmos",
+    "uso": "Terça e quinta, 19:40, com Kaka Rocha",
+    "grupo": "Aulas",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "danca-ritmos-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "danca-ritmos-story.png"
+      }
+    ]
+  },
+  {
     "id": "funcional-kids",
     "titulo": "Funcional kids",
     "uso": "Pais que perguntam por aula infantil",
