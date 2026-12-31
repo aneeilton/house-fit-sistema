@@ -34,6 +34,23 @@
     "ate": "2027-01-02"
   },
   {
+    "id": "virada-desafio",
+    "titulo": "Feliz ano novo e Desafio de Verão",
+    "uso": "Inscrição na recepção, de 04 a 09/01",
+    "grupo": "Avisos",
+    "versoes": [
+      {
+        "nome": "Feed",
+        "arquivo": "virada-desafio-feed.png"
+      },
+      {
+        "nome": "Story",
+        "arquivo": "virada-desafio-story.png"
+      }
+    ],
+    "ate": "2027-01-09"
+  },
+  {
     "id": "planos",
     "titulo": "Todos os planos",
     "uso": "Primeira resposta para quem pergunta o preço",
