@@ -429,15 +429,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// A tabela resumo_cache só abre para quem está logado no Gestão House:
-// usa a sessão salva no navegador (a mesma do app) para buscar os dados.
+// Lê o resumo com o login do Gestão House, se houver; sem login, lê como visitante (página do dono).
 function lerResumoLogado(url, key){
   var cli = supabase.createClient(url, key);
   return cli.auth.getSession().then(function(r){
     var s = r && r.data && r.data.session;
-    if (!s) throw new Error('faça login no Gestão House neste aparelho e abra esta página de novo');
     return fetch(url + '/rest/v1/resumo_cache?select=dados,atualizado_em&id=eq.1', {
-      headers: { apikey: key, Authorization: 'Bearer ' + s.access_token }
+      headers: { apikey: key, Authorization: 'Bearer ' + (s ? s.access_token : key) }
     });
   });
 }
